@@ -97,11 +97,26 @@ const PAGE_VIEWS = [
 ];
 
 const NAV_ITEMS = [
-  { label: 'About', href: '#about' },
-  { label: 'Visiting Card', href: '#visiting-card' },
+  { label: 'Home', href: '#home' },
+  { label: 'About Us', href: '#about' },
   { label: 'Services', href: '#services' },
-  { label: 'Technology', href: '#technologies' },
-  { label: 'Contact', href: '#contact' },
+  { label: 'Technologies', href: '#technologies' },
+  { label: 'Portfolio', href: '#portfolio' },
+  { label: 'Contact Us', href: '#contact' },
+];
+
+const PORTFOLIO_PROJECTS = [
+  {
+    title: 'Digital Business Card & QR Contact Sharing',
+    description: 'A mobile-friendly business card with a scannable QR code and downloadable vCard for saving business contact details.',
+    technology: 'React · QR codes · vCard',
+    demo: '#visiting-card',
+  },
+  {
+    title: 'DN TECH SOLUTION Company Website',
+    description: 'A responsive corporate website with a service catalogue and an AWS deployment pipeline. The printed ID-card URL and HTTPS domains serve the same build.',
+    technology: 'React · Vite · AWS EC2',
+  },
 ];
 
 const SERVICE_FEATURES = [
@@ -365,36 +380,10 @@ const SPECIALIZED_SOLUTIONS = [
 ];
 
 const TECHNOLOGY_CATEGORIES = [
-  {
-    category: 'Java & Backend',
-    icon: Server,
-    items: ['Java 8', 'Java 17', 'Java 21', 'Spring Boot 3', 'Spring MVC', 'Spring Security', 'Hibernate / JPA', 'REST APIs'],
-  },
-  {
-    category: 'Modern Architecture',
-    icon: Network,
-    items: ['Microservices', 'API-first systems', 'Event-driven services', 'Redis', 'Apache Kafka'],
-  },
-  {
-    category: 'Frontend',
-    icon: Layout,
-    items: ['React.js', 'JavaScript', 'HTML5', 'CSS3', 'Bootstrap'],
-  },
-  {
-    category: 'Database',
-    icon: Database,
-    items: ['MySQL', 'Microsoft SQL Server'],
-  },
-  {
-    category: 'Cloud & DevOps',
-    icon: Cloud,
-    items: ['AWS', 'Docker', 'Kubernetes', 'GitHub Actions', 'Azure DevOps', 'CI/CD'],
-  },
-  {
-    category: 'Tools',
-    icon: Wrench,
-    items: ['Git', 'Maven', 'Postman', 'IntelliJ IDEA', 'Eclipse', 'VS Code'],
-  },
+  { category: 'Backend', icon: Server, items: ['Java', 'Spring Boot', 'Spring MVC', 'Hibernate'] },
+  { category: 'Frontend', icon: Layout, items: ['HTML', 'CSS', 'JavaScript', 'React'] },
+  { category: 'Database', icon: Database, items: ['MySQL', 'MariaDB'] },
+  { category: 'Cloud & Deployment', icon: Cloud, items: ['AWS EC2', 'AWS S3', 'Linux', 'Git', 'CI/CD'] },
 ];
 
 const PROCESS_STEPS = [
@@ -450,13 +439,13 @@ const WHY_CHOOSE_ITEMS = [
     icon: ShieldCheck,
   },
   {
-    title: 'Scalable Architecture',
+    title: 'Scalable & Secure',
     description:
       'Modular, API-first system foundations ready to expand smoothly as your users, data, and operations grow.',
     icon: TrendingUp,
   },
   {
-    title: 'On-Time Delivery Commitment',
+    title: 'On-Time Delivery',
     description:
       'Structured sprint planning, clear milestones, and disciplined execution focused on meeting agreed schedules.',
     icon: Clock,
@@ -467,30 +456,7 @@ const WHY_CHOOSE_ITEMS = [
       'Direct technical consulting, transparent communication, and complete transparency from concept to launch.',
     icon: Target,
   },
-  {
-    title: 'Modern Technology Stack',
-    description:
-      'Modern enterprise technologies including Java 17 and 21, Spring Boot 3, React.js, and AWS, selected for long-term viability.',
-    icon: Layers,
-  },
-  {
-    title: 'Customized Business Solutions',
-    description:
-      'Software engineered specifically around your exact workflows rather than forcing rigid off-the-shelf limitations.',
-    icon: Sliders,
-  },
-  {
-    title: 'Secure Development Practices',
-    description:
-      'Role-based access control, Spring Security standards, encrypted transport, and validated data handling at every layer.',
-    icon: Lock,
-  },
-  {
-    title: 'Cloud Deployment Expertise',
-    description:
-      'End-to-end setup across AWS EC2, RDS, S3, CI/CD pipelines, and SSL-hardened production environments.',
-    icon: Cloud,
-  },
+
 ];
 
 // ============================================================================
@@ -587,6 +553,7 @@ export default function App() {
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   const [formData, setFormData] = useState({
+    topic: 'general',
     name: '',
     email: '',
     phone: '',
@@ -596,6 +563,7 @@ export default function App() {
   const [mailStatus, setMailStatus] = useState('');
   const [mailError, setMailError] = useState('');
 
+  const contactEmail = formData.topic === 'support' ? COMPANY_INFO.supportEmail : COMPANY_INFO.inquiryEmail;
   const vCardPayload = useMemo(() => buildVCardString(), []);
 
   useEffect(() => {
@@ -662,11 +630,11 @@ export default function App() {
       if (!response.ok || !result?.ok) {
         throw new Error(result?.error || 'Online mail is unavailable. Please email our support team.');
       }
-      setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
+      setFormData({ topic: formData.topic, name: '', email: '', phone: '', subject: '', message: '' });
       setMailStatus('sent');
     } catch (error) {
       setMailStatus('error');
-      setMailError(error instanceof TypeError ? 'Could not connect. Try again or email our support team.' : error.message);
+      setMailError(error instanceof TypeError ? 'Could not connect. Try again or use the email link below.' : error.message);
     }
   };
 
@@ -708,6 +676,7 @@ export default function App() {
                   key={item.href}
                   href={item.href}
                   onClick={() => handleNavClick(item.href)}
+                  aria-current={isActive ? 'location' : undefined}
                   className={`text-sm font-medium transition-colors py-1 relative ${
                     isActive ? 'text-white' : 'text-[#CBD7D8] hover:text-white'
                   }`}
@@ -784,16 +753,18 @@ export default function App() {
                 src={heroArtwork}
                 alt="Engineers inspecting a robotic arm in a manufacturing lab"
                 fetchPriority="high"
+                decoding="async"
               />
               <div className="enterprise-shell enterprise-hero-content">
-                <h1>Software for complex operations.</h1>
-                <p>Enterprise applications, intelligent automation, and cloud engineering.</p>
+                <p className="brand-eyebrow">{COMPANY_INFO.brandMeaning}</p>
+                <h1>Transforming Ideas Into Powerful Digital Solutions</h1>
+                <p>We build intelligent software, web and mobile applications, QR platforms, and scalable enterprise systems that help businesses grow.</p>
                 <div className="enterprise-actions">
-                  <a className="enterprise-button enterprise-button-primary" href="#contact" onClick={() => handleNavClick('#contact')}>
-                    Discuss a project <ArrowUpRight size={18} aria-hidden="true" />
+                  <a className="enterprise-button enterprise-button-primary" href="#services" onClick={() => handleNavClick('#services')}>
+                    Explore Our Services <ArrowUpRight size={18} aria-hidden="true" />
                   </a>
-                  <a className="enterprise-button enterprise-button-secondary" href="#services" onClick={() => handleNavClick('#services')}>
-                    Explore services
+                  <a className="enterprise-button enterprise-button-secondary" href="#contact" onClick={() => handleNavClick('#contact')}>
+                    Contact Us
                   </a>
                 </div>
               </div>
@@ -820,7 +791,8 @@ export default function App() {
           </>
         )}
 
-        <nav className="enterprise-view-nav" aria-label="Browse page views">
+        {import.meta.env.DEV && new URLSearchParams(window.location.search).has('previewViews') && (
+          <nav className="enterprise-view-nav" aria-label="Browse page views">
           <div className="enterprise-shell">
             {PAGE_VIEWS.map(({ id, label }) => (
               <button
@@ -836,7 +808,8 @@ export default function App() {
               </button>
             ))}
           </div>
-        </nav>
+          </nav>
+        )}
 
         {/* =================================================================== */}
         {/* 4. ABOUT DN TECH SOLUTION                                               */}
@@ -864,9 +837,13 @@ export default function App() {
                   transform their ideas into practical software applications.
                 </p>
                 <p className="text-[#CBD7D8] text-base leading-relaxed mb-7">
-                  Our focus is on quality development, modern technologies, secure
-                  architecture, and customer satisfaction.
+                  Day &amp; Night represents our continuous commitment to innovation,
+                  technology and delivering reliable digital solutions. We start with client
+                  requirements, design for maintainability, and test against the workflows
+                  the software needs to support.
                 </p>
+
+                <p className="brand-statement">{COMPANY_INFO.brandStatement}</p>
 
                 {/* Founder Card Strip */}
                 <div className="p-4 sm:p-5 rounded-2xl bg-[#1B292F]/80 border border-[#74E5D9]/25 flex flex-wrap items-center justify-between gap-4">
@@ -1439,6 +1416,25 @@ export default function App() {
         {/* =================================================================== */}
         {/* 11. CONTACT SECTION                                                 */}
         {/* =================================================================== */}
+        {showServicesPage && (
+          <section id="portfolio" className="enterprise-portfolio enterprise-shell" aria-labelledby="portfolio-heading">
+            <h2 id="portfolio-heading">Portfolio</h2>
+            <div className="enterprise-projects">
+              {PORTFOLIO_PROJECTS.map((project) => (
+                <article key={project.title} className="dn-glass rounded-2xl">
+                  <h3>{project.title}</h3>
+                  <p>{project.description}</p>
+                  <p className="project-technology">{project.technology}</p>
+                  {project.demo && (
+                    <a href={project.demo} onClick={() => handleNavClick(project.demo)}>
+                      View Demo <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
         {showContactPage && (
           <section
             id="contact"
@@ -1508,6 +1504,7 @@ export default function App() {
                       </div>
                     </div>
 
+                    <a className="enterprise-contact-website" href={COMPANY_INFO.website}>{COMPANY_INFO.website}</a>
                     {businessContacts.map(({ label, email }) => (
                       <a
                         key={email}
@@ -1556,13 +1553,20 @@ export default function App() {
                 {/* Right Column: Project Inquiry Form */}
                 <div className="lg:col-span-7 dn-glass rounded-2xl p-6 sm:p-8">
                   <h3 className="text-xl font-bold text-white mb-1.5">
-                    Send Project Inquiry
+                    Send an Enquiry
                   </h3>
                   <p className="text-sm text-[#CBD7D8] mb-6">
-                    Send your project details to our support team at <strong>{COMPANY_INFO.supportEmail}</strong>.
+                    Choose General Enquiries for new projects or Customer Support for help with an existing application.
                   </p>
 
                   <form onSubmit={handleSendMail} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#DCE9F8] mb-1.5" htmlFor="contact-topic">Enquiry type</label>
+                      <select id="contact-topic" name="topic" value={formData.topic} onChange={handleFormChange} className="w-full px-4 py-3 rounded-xl bg-[#10181C] border border-[#74E5D9]/25 text-sm text-white">
+                        <option value="general">General Enquiries</option>
+                        <option value="support">Customer Support</option>
+                      </select>
+                    </div>
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label
@@ -1574,6 +1578,7 @@ export default function App() {
                         <input
                           id="contact-name"
                           name="name"
+                          autoComplete="name"
                           maxLength={100}
                           type="text"
                           required
@@ -1594,6 +1599,7 @@ export default function App() {
                         <input
                           id="contact-email"
                           name="email"
+                          autoComplete="email"
                           maxLength={254}
                           type="email"
                           required
@@ -1614,6 +1620,7 @@ export default function App() {
                         <input
                           id="contact-phone"
                           name="phone"
+                          autoComplete="tel"
                           maxLength={40}
                           type="tel"
                           placeholder="+91 XXXXX XXXXX"
@@ -1674,13 +1681,13 @@ export default function App() {
                     </button>
 
                     {mailStatus === 'sent' && (
-                      <p role="status" className="text-sm text-[#74E5D9]">Your inquiry was sent to our support team.</p>
+                      <p role="status" className="text-sm text-[#74E5D9]">Your enquiry was sent.</p>
                     )}
                     {mailStatus === 'error' && (
                       <p role="alert" className="text-sm text-white">
                         {mailError}{' '}
-                        <a className="text-[#74E5D9] underline" href={`mailto:${COMPANY_INFO.supportEmail}`}>
-                          Contact support
+                        <a className="text-[#74E5D9] underline" href={`mailto:${contactEmail}`}>
+                          Email {contactEmail}
                         </a>
                       </p>
                     )}
@@ -1700,6 +1707,7 @@ export default function App() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-[#74E5D9]/10">
             <div>
               <BrandLogo showTagline={true} />
+              <p className="brand-eyebrow mt-3">{COMPANY_INFO.brandMeaning}</p>
               <p className="text-sm text-[#CBD7D8] mt-4 leading-relaxed">
                 Delivering custom software engineering, QR code validation systems,
                 enterprise Java applications, and cloud solutions for businesses, startups,
@@ -1750,11 +1758,11 @@ export default function App() {
                 </li>
                 <li>
                   <a
-                    href="#technologies"
-                    onClick={() => handleNavClick('#technologies')}
+                    href="#portfolio"
+                    onClick={() => handleNavClick('#portfolio')}
                     className="hover:text-[#74E5D9] transition-colors"
                   >
-                    Technologies
+                    Portfolio
                   </a>
                 </li>
                 <li>
@@ -1818,15 +1826,11 @@ export default function App() {
                 Contact
               </h4>
               <ul className="space-y-2.5 text-sm text-[#CBD7D8]">
-                <li>
-                  <a
-                    href={`mailto:${COMPANY_INFO.inquiryEmail}`}
-                    className="inline-flex items-center gap-2 hover:text-[#74E5D9] transition-colors break-all"
-                  >
-                    <Mail className="w-4 h-4 text-[#74E5D9] shrink-0" />
-                    <span>{COMPANY_INFO.inquiryEmail}</span>
-                  </a>
-                </li>
+                {businessContacts.map(({ email }) => (
+                  <li key={email}>
+                    <a href={`mailto:${email}`} className="break-all hover:text-[#74E5D9]">{email}</a>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>

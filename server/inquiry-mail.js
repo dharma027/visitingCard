@@ -12,7 +12,9 @@ function respond(response, status, error) {
 
 function validate(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null
-  const fields = {}
+  const topic = data.topic ?? 'support'
+  if (topic !== 'general' && topic !== 'support') return null
+  const fields = { topic }
   for (const [name, limit] of Object.entries(limits)) {
     if (typeof data[name] !== 'string') return null
     const value = data[name].trim()
@@ -71,14 +73,15 @@ export function createInquiryHandler(env, createTransport = nodemailer.createTra
     }
 
     if (!fields) return respond(response, 400, 'Check the required fields and email address.')
-    if (!transport) return respond(response, 503, 'Online mail is unavailable. Please email support@dntechsolution.com.')
+    const recipient = fields.topic === 'general' ? COMPANY_INFO.inquiryEmail : COMPANY_INFO.supportEmail
+    if (!transport) return respond(response, 503, `Online mail is unavailable. Please email ${recipient}.`)
     if (sending) return respond(response, 429, 'Another inquiry is being sent. Please try again shortly.')
 
     sending = true
     try {
       const result = await transport.sendMail({
         from: { name: 'DN TECH SOLUTION Website', address: user },
-        to: COMPANY_INFO.supportEmail,
+        to: recipient,
         replyTo: fields.email,
         subject: `[Website inquiry] ${fields.subject}`,
         text: [
@@ -89,10 +92,10 @@ export function createInquiryHandler(env, createTransport = nodemailer.createTra
           fields.message,
         ].join('\n'),
       })
-      if (!result.accepted.includes(COMPANY_INFO.supportEmail)) throw new Error('Recipient not accepted')
+      if (!result.accepted.includes(recipient)) throw new Error('Recipient not accepted')
       return respond(response, 200)
     } catch {
-      return respond(response, 502, 'Mail could not be sent. Please try again or email support@dntechsolution.com.')
+      return respond(response, 502, `Mail could not be sent. Please try again or email ${recipient}.`)
     } finally {
       sending = false
     }

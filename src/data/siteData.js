@@ -1,5 +1,9 @@
 export const COMPANY_INFO = {
   name: 'DN TECH SOLUTION',
+  brandMeaning: 'DAY & NIGHT',
+  brandStatement: 'Innovating Ideas. Building Technology. Enabling Growth.',
+  website: 'https://dntechsolution.com/',
+  ownerEmail: 'dharmarouthu@dntechsolution.com',
   tagline: 'IDEAS | TECHNOLOGY | GROWTH',
   founder: 'Dharma Routhu',
   designation: 'Founder & CEO | Java Full-Stack Developer',
@@ -8,7 +12,8 @@ export const COMPANY_INFO = {
 }
 
 export const businessContacts = [
-  { label: 'Project Inquiries', email: COMPANY_INFO.inquiryEmail },
+  { label: 'General Enquiries', email: COMPANY_INFO.inquiryEmail },
+  { label: 'Owner', email: COMPANY_INFO.ownerEmail },
   { label: 'Customer Support', email: COMPANY_INFO.supportEmail },
 ]
 

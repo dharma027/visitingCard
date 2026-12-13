@@ -326,13 +326,78 @@
   .integration-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-.day-night-story .brand-eyebrow {
+.enterprise-hero .brand-eyebrow,
+.brand-eyebrow {
   color: #74e5d9;
   font-size: .78rem;
   font-weight: 700;
   letter-spacing: .18em;
 }
 
+.enterprise-hero h1 {
+  max-width: 15ch;
+  overflow-wrap: normal;
+}
+
+.brand-statement {
+  margin-bottom: 1.75rem;
+  color: #a4f6ee;
+  font-weight: 700;
+}
+
+.enterprise-portfolio {
+  padding-block: clamp(3rem, 7vw, 6rem);
+}
+
+.enterprise-portfolio h2 {
+  margin-bottom: 1.5rem;
+  font-size: clamp(1.95rem, 4vw, 2.5rem);
+  font-weight: 800;
+}
+
+.enterprise-projects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.enterprise-projects article {
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+
+.enterprise-projects h3 {
+  margin-bottom: .75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.enterprise-projects p {
+  color: #cbd7d8;
+}
+
+.enterprise-projects .project-technology {
+  margin-top: 1rem;
+  color: #a4f6ee;
+  font-size: .875rem;
+}
+
+.enterprise-projects a,
+.enterprise-contact-website {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .75rem;
+  color: #74e5d9;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .enterprise-projects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .day-night-story { padding-block: clamp(3rem, 7vw, 6rem); }
 .day-night-story header { margin-bottom: 1.5rem; }
 .day-night-story h2 { margin-block: .35rem; font-size: clamp(1.85rem, 4vw, 3.1rem); font-weight: 800; }
