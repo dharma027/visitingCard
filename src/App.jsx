@@ -754,7 +754,12 @@ export default function App() {
                 decoding="async"
               />
               <div className="enterprise-shell enterprise-hero-content">
-                <p className="brand-eyebrow">{COMPANY_INFO.brandMeaning}</p>
+                <p className="brand-eyebrow enterprise-brand-meaning">
+                  <span>DN</span> <span className="enterprise-brand-equals">=</span>{' '}
+                  <span className="enterprise-brand-day"><span aria-hidden="true">☀ </span>DAY</span>{' '}
+                  <span>&amp;</span>{' '}
+                  <span className="enterprise-brand-night"><span aria-hidden="true">☾ </span>NIGHT</span>
+                </p>
                 <h1>Transforming Ideas Into Powerful Digital Solutions</h1>
                 <p>We build intelligent software, web and mobile applications, QR platforms, and scalable enterprise systems that help businesses grow.</p>
                 <div className="enterprise-actions">
@@ -833,10 +838,9 @@ export default function App() {
                   transform their ideas into practical software applications.
                 </p>
                 <p className="text-[#CBD7D8] text-base leading-relaxed mb-7">
-                  Day &amp; Night represents our continuous commitment to innovation,
-                  technology and delivering reliable digital solutions. We start with client
-                  requirements, design for maintainability, and test against the workflows
-                  the software needs to support.
+                  DN stands for Day &amp; Night. Night represents the human side that spots
+                  what could be simpler. Day represents the technology that turns those ideas
+                  into reliable software and tools people can use.
                 </p>
 
                 <p className="brand-statement">{COMPANY_INFO.brandStatement}</p>
@@ -1657,7 +1661,7 @@ export default function App() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-[#74E5D9]/10">
             <div>
               <BrandLogo showTagline={true} />
-              <p className="brand-eyebrow mt-3">{COMPANY_INFO.brandMeaning}</p>
+              <p className="brand-eyebrow mt-3">DN = {COMPANY_INFO.brandMeaning}</p>
               <p className="text-sm text-[#CBD7D8] mt-4 leading-relaxed">
                 Delivering custom software engineering, QR code validation systems,
                 enterprise Java applications, and cloud solutions for businesses, startups,
