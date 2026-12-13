@@ -1,0 +1,69 @@
+name: Deploy static website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: dntech-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      AWS_REGION: ap-southeast-2
+      AWS_DEFAULT_REGION: ap-southeast-2
+      AWS_PAGER: ''
+      EC2_INSTANCE: i-0b3f7359c28cae1bf
+    steps:
+      - name: Deploy with AWS Systems Manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -er '.value')
+          credentials=$(aws sts assume-role-with-web-identity \
+            --role-arn arn:aws:iam::420653186729:role/DNTechGitHubMainDeploy \
+            --role-session-name "github-$GITHUB_RUN_ID" --duration-seconds 1800 \
+            --web-identity-token "$token" --query Credentials --output json)
+          export AWS_ACCESS_KEY_ID=$(jq -er '.AccessKeyId' <<<"$credentials")
+          export AWS_SECRET_ACCESS_KEY=$(jq -er '.SecretAccessKey' <<<"$credentials")
+          export AWS_SESSION_TOKEN=$(jq -er '.SessionToken' <<<"$credentials")
+          unset token credentials
+          command_id=$(aws ssm send-command --instance-ids "$EC2_INSTANCE" \
+            --document-name DNTechStaticDeploy --comment "GitHub run $GITHUB_RUN_ID" \
+            --query Command.CommandId --output text)
+          for attempt in {1..100}; do
+            status=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$EC2_INSTANCE" --query Status --output text) || status=Pending
+            case "$status" in
+              Success) exit 0 ;;
+              Pending|InProgress|Delayed) sleep 7 ;;
+              *)
+                aws ssm get-command-invocation --command-id "$command_id" --instance-id "$EC2_INSTANCE" \
+                  --query '{status:Status,stderr:StandardErrorContent}' --output json
+                exit 1 ;;
+            esac
+          done
+          echo "Deployment command $command_id did not finish in time" >&2
+          exit 1
+
+      - name: Verify the QR URL and both HTTPS hosts
+        shell: bash
+        run: |
+          set -euo pipefail
+          urls=(http://13.211.114.3 https://dntechsolution.com https://www.dntechsolution.com)
+          for index in "${!urls[@]}"; do
+            url=${urls[$index]}
+            revision=$(curl -fsS --retry 3 "$url/release.txt?run=$GITHUB_RUN_ID")
+            test "$revision" = "$GITHUB_SHA"
+            curl -fsS --retry 3 "$url/?run=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/site-$index.html"
+            cmp "$RUNNER_TEMP/site-0.html" "$RUNNER_TEMP/site-$index.html"
+          done
