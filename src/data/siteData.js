@@ -1,23 +1,29 @@
 export const COMPANY_INFO = {
-  name: 'DN TECH SOLUTIONS', tagline: 'IDEAS | TECHNOLOGY | GROWTH',
-  founder: 'Dharma Routhu', designation: 'Java Developer & Software Consultant',
-  email: 'dharma.routhu009@gmail.com', phoneDisplay: '+91 81436 02769',
-  phoneRaw: '+918143602769', whatsappNumber: '918143602769',
-  linkedin: 'https://linkedin.com/in/dharmarouthu009',
-  location: 'Hyderabad, Telangana, India',
+  name: 'DN TECH SOLUTION',
+  tagline: 'IDEAS | TECHNOLOGY | GROWTH',
+  founder: 'Dharma Routhu',
+  designation: 'Founder & CEO | Java Full-Stack Developer',
+  inquiryEmail: 'info@dntechsolution.com',
+  supportEmail: 'support@dntechsolution.com',
 }
 
+export const businessContacts = [
+  { label: 'Project Inquiries', email: COMPANY_INFO.inquiryEmail },
+  { label: 'Customer Support', email: COMPANY_INFO.supportEmail },
+]
+
 export const buildVCardString = () => [
-  'BEGIN:VCARD', 'VERSION:3.0', 'N:Routhu;Dharma;;;',
-  `FN:${COMPANY_INFO.founder}`, `ORG:${COMPANY_INFO.name}`,
+  'BEGIN:VCARD',
+  'VERSION:3.0',
+  'N:Routhu;Dharma;;;',
+  `FN:${COMPANY_INFO.founder}`,
+  `ORG:${COMPANY_INFO.name}`,
   `TITLE:${COMPANY_INFO.designation}`,
-  `TEL;TYPE=CELL,VOICE:${COMPANY_INFO.phoneRaw}`,
-  `EMAIL;TYPE=PREF,INTERNET:${COMPANY_INFO.email}`,
-  `URL:${COMPANY_INFO.linkedin}`,
-  `ADR;TYPE=WORK:;;${COMPANY_INFO.location};;;;`,
-  `NOTE:${COMPANY_INFO.designation} at ${COMPANY_INFO.name} | ${COMPANY_INFO.tagline}`,
+  `EMAIL;TYPE=INTERNET,WORK:${COMPANY_INFO.inquiryEmail}`,
   'END:VCARD',
+  '',
 ].join('\r\n')
+
 export const QR_PROJECTS = [
   {
     name: 'Synergy',

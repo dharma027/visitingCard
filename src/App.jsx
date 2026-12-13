@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import QRCode from 'qrcode';
+import heroArtwork from './enterprise-hero.webp';
+import './enterprise.css';
+import { COMPANY_INFO, buildVCardString, businessContacts } from './data/siteData';
 import {
   Menu,
   X,
@@ -6,8 +10,6 @@ import {
   ArrowRight,
   ArrowUp,
   MessageSquare,
-  MessageCircle,
-  Code2,
   Layers,
   QrCode,
   Cloud,
@@ -18,7 +20,6 @@ import {
   Lightbulb,
   Award,
   Handshake,
-  MapPin,
   UserCheck,
   Globe,
   CloudCog,
@@ -39,303 +40,20 @@ import {
   Headphones,
   Target,
   Clock,
-  Phone,
   Mail,
   User,
   Briefcase,
-  Linkedin,
   Download,
   FlipHorizontal,
   Send,
-  Info,
 } from 'lucide-react';
 
 // ============================================================================
-// 1. PURE JAVASCRIPT QR CODE MATRIX GENERATOR (ISO/IEC 18004 Byte Mode, ECC L)
-//    Produces a real, genuine, camera-scannable QR code for the vCard payload
-// ============================================================================
-const QR_EC_CODEWORDS = [
-  0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28,
-  28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
-];
-const QR_NUM_BLOCKS = [
-  0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7,
-  8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25,
-];
-
-function getNumRawDataModules(ver) {
-  let result = (16 * ver + 128) * ver + 64;
-  if (ver >= 2) {
-    const numAlign = Math.floor(ver / 7) + 2;
-    result -= (25 * numAlign - 10) * numAlign - 55;
-    if (ver >= 7) result -= 36;
-  }
-  return result;
-}
-
-function getNumDataCodewords(ver) {
-  return (
-    Math.floor(getNumRawDataModules(ver) / 8) -
-    QR_EC_CODEWORDS[ver] * QR_NUM_BLOCKS[ver]
-  );
-}
-
-function gfMultiply(x, y) {
-  let z = 0;
-  for (let i = 7; i >= 0; i--) {
-    z = (z << 1) ^ ((z >>> 7) * 0x11d);
-    z ^= ((y >>> i) & 1) * x;
-  }
-  return z;
-}
-
-function computeReedSolomonDivisor(degree) {
-  const result = new Uint8Array(degree);
-  result[degree - 1] = 1;
-  let root = 1;
-  for (let i = 0; i < degree; i++) {
-    for (let j = 0; j < degree; j++) {
-      result[j] = gfMultiply(result[j], root);
-      if (j + 1 < degree) result[j] ^= result[j + 1];
-    }
-    root = gfMultiply(root, 0x02);
-  }
-  return result;
-}
-
-function computeReedSolomonRemainder(data, divisor) {
-  const result = new Uint8Array(divisor.length);
-  for (let i = 0; i < data.length; i++) {
-    const factor = data[i] ^ result[0];
-    result.copyWithin(0, 1);
-    result[result.length - 1] = 0;
-    for (let j = 0; j < divisor.length; j++) {
-      result[j] ^= gfMultiply(divisor[j], factor);
-    }
-  }
-  return result;
-}
-
-function generateQrMatrix(text) {
-  const encoder = new TextEncoder();
-  const dataBytes = Array.from(encoder.encode(text));
-
-  let version = 1;
-  for (let v = 1; v <= 40; v++) {
-    const ccBits = v <= 9 ? 8 : 16;
-    const capacityBits = getNumDataCodewords(v) * 8;
-    if (4 + ccBits + dataBytes.length * 8 <= capacityBits) {
-      version = v;
-      break;
-    }
-  }
-
-  const bitBuffer = [];
-  const appendBits = (val, len) => {
-    for (let i = len - 1; i >= 0; i--) {
-      bitBuffer.push((val >>> i) & 1);
-    }
-  };
-
-  // Byte mode indicator (0100)
-  appendBits(0b0100, 4);
-  appendBits(dataBytes.length, version <= 9 ? 8 : 16);
-  for (const b of dataBytes) appendBits(b, 8);
-
-  const dataCapacityBits = getNumDataCodewords(version) * 8;
-  appendBits(0, Math.min(4, dataCapacityBits - bitBuffer.length));
-  while (bitBuffer.length % 8 !== 0) bitBuffer.push(0);
-
-  let padByte = 0xec;
-  while (bitBuffer.length < dataCapacityBits) {
-    appendBits(padByte, 8);
-    padByte = padByte === 0xec ? 0x11 : 0xec;
-  }
-
-  const dataCodewords = new Uint8Array(bitBuffer.length / 8);
-  for (let i = 0; i < dataCodewords.length; i++) {
-    let byteVal = 0;
-    for (let b = 0; b < 8; b++) {
-      byteVal = (byteVal << 1) | bitBuffer[i * 8 + b];
-    }
-    dataCodewords[i] = byteVal;
-  }
-
-  // Error correction & block interleaving
-  const numBlocks = QR_NUM_BLOCKS[version];
-  const blockEccLen = QR_EC_CODEWORDS[version];
-  const rawCodewords = Math.floor(getNumRawDataModules(version) / 8);
-  const numShortBlocks = numBlocks - (rawCodewords % numBlocks);
-  const shortBlockLen = Math.floor(rawCodewords / numBlocks);
-  const rsDiv = computeReedSolomonDivisor(blockEccLen);
-
-  const blocks = [];
-  let k = 0;
-  for (let i = 0; i < numBlocks; i++) {
-    const datLen = shortBlockLen - blockEccLen + (i < numShortBlocks ? 0 : 1);
-    const dat = dataCodewords.slice(k, k + datLen);
-    k += datLen;
-    const ecc = computeReedSolomonRemainder(dat, rsDiv);
-    const fullBlock = new Uint8Array(shortBlockLen + 1);
-    fullBlock.set(dat);
-    if (i < numShortBlocks) fullBlock[shortBlockLen - blockEccLen] = 0;
-    fullBlock.set(ecc, shortBlockLen - blockEccLen + (i < numShortBlocks ? 0 : 1));
-    blocks.push({ dat, ecc });
-  }
-
-  const allCodewords = [];
-  const maxDatLen = blocks[blocks.length - 1].dat.length;
-  for (let i = 0; i < maxDatLen; i++) {
-    for (let j = 0; j < numBlocks; j++) {
-      if (i < blocks[j].dat.length) allCodewords.push(blocks[j].dat[i]);
-    }
-  }
-  for (let i = 0; i < blockEccLen; i++) {
-    for (let j = 0; j < numBlocks; j++) {
-      allCodewords.push(blocks[j].ecc[i]);
-    }
-  }
-
-  const size = version * 4 + 17;
-  const modules = Array.from({ length: size }, () => Array(size).fill(false));
-  const isFunction = Array.from({ length: size }, () => Array(size).fill(false));
-
-  const setFunctionModule = (x, y, isDark) => {
-    if (x >= 0 && x < size && y >= 0 && y < size) {
-      modules[y][x] = isDark;
-      isFunction[y][x] = true;
-    }
-  };
-
-  // Timing patterns
-  for (let i = 0; i < size; i++) {
-    setFunctionModule(6, i, i % 2 === 0);
-    setFunctionModule(i, 6, i % 2 === 0);
-  }
-
-  // Alignment patterns
-  const alignPos = [];
-  if (version > 1) {
-    const numAlign = Math.floor(version / 7) + 2;
-    const step =
-      version === 32
-        ? 26
-        : Math.ceil((size - 13) / (numAlign * 2 - 2)) * 2;
-    for (let i = 0, pos = size - 7; i < numAlign - 1; i++, pos -= step) {
-      alignPos.unshift(pos);
-    }
-    alignPos.unshift(6);
-  }
-  for (let i = 0; i < alignPos.length; i++) {
-    for (let j = 0; j < alignPos.length; j++) {
-      if (
-        (i === 0 && j === 0) ||
-        (i === 0 && j === alignPos.length - 1) ||
-        (i === alignPos.length - 1 && j === 0)
-      ) {
-        continue;
-      }
-      const cx = alignPos[i];
-      const cy = alignPos[j];
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          setFunctionModule(
-            cx + dx,
-            cy + dy,
-            Math.max(Math.abs(dx), Math.abs(dy)) !== 1
-          );
-        }
-      }
-    }
-  }
-
-  // Finder patterns + separators
-  const drawFinder = (cx, cy) => {
-    for (let dy = -4; dy <= 4; dy++) {
-      for (let dx = -4; dx <= 4; dx++) {
-        const dist = Math.max(Math.abs(dx), Math.abs(dy));
-        setFunctionModule(cx + dx, cy + dy, dist !== 2 && dist !== 4);
-      }
-    }
-  };
-  drawFinder(3, 3);
-  drawFinder(size - 4, 3);
-  drawFinder(3, size - 4);
-
-  // Reserve format & version info areas
-  for (let i = 0; i < 9; i++) {
-    setFunctionModule(8, i, false);
-    setFunctionModule(i, 8, false);
-  }
-  for (let i = 0; i < 8; i++) {
-    setFunctionModule(size - 1 - i, 8, false);
-    setFunctionModule(8, size - 1 - i, false);
-  }
-  setFunctionModule(8, size - 8, true);
-
-  if (version >= 7) {
-    let rem = version;
-    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
-    const vBits = (version << 12) | rem;
-    for (let i = 0; i < 18; i++) {
-      const bit = ((vBits >>> i) & 1) !== 0;
-      const a = size - 11 + (i % 3);
-      const b = Math.floor(i / 3);
-      setFunctionModule(a, b, bit);
-      setFunctionModule(b, a, bit);
-    }
-  }
-
-  // Zigzag codeword placement
-  let bitIdx = 0;
-  for (let right = size - 1; right >= 1; right -= 2) {
-    if (right === 6) right = 5;
-    for (let vert = 0; vert < size; vert++) {
-      for (let j = 0; j < 2; j++) {
-        const x = right - j;
-        const upward = ((right + 1) & 2) === 0;
-        const y = upward ? size - 1 - vert : vert;
-        if (!isFunction[y][x] && bitIdx < allCodewords.length * 8) {
-          const dark =
-            ((allCodewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) !== 0;
-          modules[y][x] = dark;
-          bitIdx++;
-        }
-      }
-    }
-  }
-
-  // Apply Mask Pattern 0 ((x + y) % 2 === 0) and write Format Bits (ECC L = 01, Mask 0 = 000)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      if (!isFunction[y][x] && (x + y) % 2 === 0) {
-        modules[y][x] = !modules[y][x];
-      }
-    }
-  }
-
-  const formatData = (0b01 << 3) | 0; // ECC L + mask 0
-  let rem = formatData;
-  for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
-  const formatBits = ((formatData << 10) | rem) ^ 0x5412;
-
-  for (let i = 0; i <= 5; i++) setFunctionModule(8, i, ((formatBits >>> i) & 1) !== 0);
-  setFunctionModule(8, 7, ((formatBits >>> 6) & 1) !== 0);
-  setFunctionModule(8, 8, ((formatBits >>> 7) & 1) !== 0);
-  setFunctionModule(7, 8, ((formatBits >>> 8) & 1) !== 0);
-  for (let i = 9; i < 15; i++) setFunctionModule(14 - i, 8, ((formatBits >>> i) & 1) !== 0);
-
-  for (let i = 0; i < 8; i++) setFunctionModule(size - 1 - i, 8, ((formatBits >>> i) & 1) !== 0);
-  for (let i = 8; i < 15; i++) setFunctionModule(8, size - 15 + i, ((formatBits >>> i) & 1) !== 0);
-  setFunctionModule(8, size - 8, true);
-
-  return modules;
-}
-
+// 1. CONTACT QR CODE
 const ScannableQRCode = ({ value, size = 152 }) => {
-  const matrix = useMemo(() => generateQrMatrix(value), [value]);
-  const count = matrix.length;
-  const quietZone = 3;
+  const { modules } = useMemo(() => QRCode.create(value, { errorCorrectionLevel: 'M' }), [value]);
+  const count = modules.size;
+  const quietZone = 4;
   const totalDim = count + quietZone * 2;
 
   return (
@@ -345,20 +63,20 @@ const ScannableQRCode = ({ value, size = 152 }) => {
       viewBox={`0 0 ${totalDim} ${totalDim}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="Scannable vCard QR Code for Dharma Routhu - DN TECH SOLUTIONS"
+      aria-label="Scannable vCard QR Code for Dharma Routhu - DN TECH SOLUTION"
       style={{ display: 'block', width: `${size}px`, height: `${size}px` }}
     >
       <rect width={totalDim} height={totalDim} fill="#FFFFFF" />
-      {matrix.map((row, y) =>
-        row.map((cell, x) =>
-          cell ? (
+      {Array.from({ length: count }, (_, y) =>
+        Array.from({ length: count }, (_, x) =>
+          modules.get(y, x) ? (
             <rect
               key={`${x}-${y}`}
               x={x + quietZone}
               y={y + quietZone}
               width={1}
               height={1}
-              fill="#020B1C"
+              fill="#10181C"
             />
           ) : null
         )
@@ -370,19 +88,6 @@ const ScannableQRCode = ({ value, size = 152 }) => {
 // ============================================================================
 // 2. COMPANY DATA & CONTENT
 // ============================================================================
-const COMPANY_INFO = {
-  name: 'DN TECH SOLUTIONS',
-  tagline: 'IDEAS | TECHNOLOGY | GROWTH',
-  founder: 'Dharma Routhu',
-  designation: 'Java Developer & Software Consultant',
-  email: 'dharma.routhu009@gmail.com',
-  phoneDisplay: '+91 81436 02769',
-  phoneRaw: '+918143602769',
-  whatsappNumber: '918143602769',
-  linkedin: 'https://linkedin.com/in/dharmarouthu009',
-  location: 'Hyderabad, Telangana, India',
-};
-
 const PAGE_VIEWS = [
   { id: 'all', label: 'Complete Site' },
   { id: 'home', label: 'Home & Visiting Card' },
@@ -391,20 +96,55 @@ const PAGE_VIEWS = [
 ];
 
 const NAV_ITEMS = [
-  { label: 'Home', href: '#home' },
   { label: 'About', href: '#about' },
   { label: 'Visiting Card', href: '#visiting-card' },
   { label: 'Services', href: '#services' },
-  { label: 'Technologies', href: '#technologies' },
-  { label: 'Process', href: '#process' },
+  { label: 'Technology', href: '#technologies' },
   { label: 'Contact', href: '#contact' },
 ];
 
-const HERO_HIGHLIGHTS = [
-  { title: 'Custom Software Development', icon: Code2 },
-  { title: 'Enterprise Applications', icon: Layers },
-  { title: 'QR Code Solutions', icon: QrCode },
-  { title: 'Cloud & Mobile Technologies', icon: Cloud },
+const SERVICE_FEATURES = [
+  {
+    title: 'Enterprise Software',
+    description: 'Custom applications, integrations, and modern platforms for complex business workflows.',
+    href: '#services',
+    imageClass: 'feature-software',
+  },
+  {
+    title: 'AI & Automation',
+    description: 'Intelligent workflows, QR verification, and real-time operational visibility.',
+    href: '#platforms',
+    imageClass: 'feature-automation',
+  },
+  {
+    title: 'Cloud & DevOps',
+    description: 'Cloud architecture, automated deployments, and support for production systems.',
+    href: '#technologies',
+    imageClass: 'feature-cloud',
+  },
+];
+
+const INTEGRATION_CAPABILITIES = [
+  {
+    title: 'Devices and edge systems',
+    description: 'Connect scanners, sensors, and existing hardware to business applications so field events are available to the teams that need them.',
+    imageClass: 'integration-devices',
+  },
+  {
+    title: 'Partner integrations',
+    description: 'Exchange orders, inventory data, and status updates with suppliers and partner systems through defined interfaces.',
+    imageClass: 'integration-partners',
+  },
+  {
+    title: 'Mobile applications',
+    description: 'Give field teams access to operational workflows on Android and iOS, from QR scanning to real-time updates.',
+    imageClass: 'integration-mobile',
+  },
+  {
+    title: 'Software and API integrations',
+    description: 'Connect applications, synchronize records, and automate handoffs across existing tools and new platforms.',
+    imageClass: 'integration-software',
+  },
 ];
 
 const ABOUT_PILLARS = [
@@ -752,25 +492,8 @@ const WHY_CHOOSE_ITEMS = [
   },
 ];
 
-function buildVCardString() {
-  return [
-    'BEGIN:VCARD',
-    'VERSION:3.0',
-    'N:Routhu;Dharma;;;',
-    `FN:${COMPANY_INFO.founder}`,
-    `ORG:${COMPANY_INFO.name}`,
-    `TITLE:${COMPANY_INFO.designation}`,
-    `TEL;TYPE=CELL,VOICE:${COMPANY_INFO.phoneRaw}`,
-    `EMAIL;TYPE=PREF,INTERNET:${COMPANY_INFO.email}`,
-    `URL:${COMPANY_INFO.linkedin}`,
-    `ADR;TYPE=WORK:;;${COMPANY_INFO.location};;;;`,
-    `NOTE:${COMPANY_INFO.designation} at ${COMPANY_INFO.name} | LinkedIn: ${COMPANY_INFO.linkedin} | ${COMPANY_INFO.tagline}`,
-    'END:VCARD',
-  ].join('\n');
-}
-
 // ============================================================================
-// 3. CUSTOM DN TECH SOLUTIONS VECTOR LOGO (MATCHING VISITING CARD SWOOSH MONOGRAM)
+// 3. CUSTOM DN TECH SOLUTION VECTOR LOGO (MATCHING VISITING CARD SWOOSH MONOGRAM)
 // ============================================================================
 const BrandLogo = ({ showTagline = true, size = 'md' }) => {
   const iconHeight = size === 'lg' ? 54 : 42;
@@ -798,8 +521,8 @@ const BrandLogo = ({ showTagline = true, size = 'md' }) => {
             <stop offset="100%" stopColor="#0044CC" />
           </linearGradient>
           <linearGradient id="dnSwoosh" x1="6" y1="68" x2="98" y2="12" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#006BFF" />
-            <stop offset="48%" stopColor="#00D4FF" />
+            <stop offset="0%" stopColor="#2F9489" />
+            <stop offset="48%" stopColor="#74E5D9" />
             <stop offset="100%" stopColor="#FFFFFF" />
           </linearGradient>
         </defs>
@@ -831,10 +554,10 @@ const BrandLogo = ({ showTagline = true, size = 'md' }) => {
           }`}
           style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
         >
-          DN <span className="text-[#00D4FF]">TECH SOLUTIONS</span>
+          DN <span className="text-[#74E5D9]">TECH SOLUTION</span>
         </span>
         {showTagline && (
-          <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.18em] text-[#00D4FF] mt-1">
+          <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.18em] text-[#74E5D9] mt-1">
             {COMPANY_INFO.tagline}
           </span>
         )}
@@ -862,7 +585,8 @@ export default function App() {
     subject: '',
     message: '',
   });
-  const [formSentNotice, setFormSentNotice] = useState(false);
+  const [mailStatus, setMailStatus] = useState('');
+  const [mailError, setMailError] = useState('');
 
   const vCardPayload = useMemo(() => buildVCardString(), []);
 
@@ -872,13 +596,15 @@ export default function App() {
       setShowBackToTop(window.scrollY > 420);
 
       const pos = window.scrollY + 140;
+      let currentSection = '#home';
       for (let i = NAV_ITEMS.length - 1; i >= 0; i--) {
         const el = document.querySelector(NAV_ITEMS[i].href);
         if (el && el.offsetTop <= pos) {
-          setActiveSection(NAV_ITEMS[i].href);
+          currentSection = NAV_ITEMS[i].href;
           break;
         }
       }
+      setActiveSection(currentSection);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -900,7 +626,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'Dharma_Routhu_DN_Tech_Solutions.vcf');
+    link.setAttribute('download', 'Dharma_Routhu_DN_Tech_Solution.vcf');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -912,24 +638,28 @@ export default function App() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleMailtoSubmit = (e) => {
-    e.preventDefault();
-    const subjectLine = encodeURIComponent(
-      formData.subject.trim() || `Project Inquiry from ${formData.name || 'Website Visitor'}`
-    );
-    const bodyLines = encodeURIComponent(
-      [
-        `Name: ${formData.name}`,
-        `Email: ${formData.email}`,
-        `Phone: ${formData.phone || 'Not provided'}`,
-        '',
-        'Project Details:',
-        formData.message,
-      ].join('\n')
-    );
+  const handleSendMail = async (event) => {
+    event.preventDefault();
+    if (mailStatus === 'sending') return;
 
-    setFormSentNotice(true);
-    window.location.href = `mailto:${COMPANY_INFO.email}?subject=${subjectLine}&body=${bodyLines}`;
+    setMailStatus('sending');
+    setMailError('');
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) {
+        throw new Error(result?.error || 'Online mail is unavailable. Please email our support team.');
+      }
+      setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
+      setMailStatus('sent');
+    } catch (error) {
+      setMailStatus('error');
+      setMailError(error instanceof TypeError ? 'Could not connect. Try again or email our support team.' : error.message);
+    }
   };
 
   const showHomePage = pageView === 'all' || pageView === 'home';
@@ -938,63 +668,27 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-[#020B1C] text-white selection:bg-[#00D4FF] selection:text-[#020B1C]"
-      style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}
+      className="enterprise-site min-h-screen text-white"
     >
-      {/* Embedded Google Fonts & Custom Glass/Animation Utilities */}
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-        html { scroll-behavior: smooth; scroll-padding-top: 84px; }
-        h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
-        .dn-grid-bg {
-          background-image:
-            linear-gradient(to right, rgba(0, 212, 255, 0.045) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(0, 212, 255, 0.045) 1px, transparent 1px);
-          background-size: 46px 46px;
-        }
-        .dn-glass {
-          background: rgba(7, 26, 53, 0.58);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          border: 1px solid rgba(0, 212, 255, 0.16);
-          box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.65);
-          transition: transform 0.28s ease, border-color 0.28s ease, background-color 0.28s ease, box-shadow 0.28s ease;
-        }
-        .dn-glass:hover {
-          transform: translateY(-4px);
-          border-color: rgba(0, 212, 255, 0.48);
-          background: rgba(11, 36, 72, 0.78);
-          box-shadow: 0 20px 44px -12px rgba(0, 107, 255, 0.3);
-        }
-        .dn-gradient-btn {
-          background: linear-gradient(135deg, #006BFF 0%, #00D4FF 100%);
-          box-shadow: 0 12px 32px -8px rgba(0, 107, 255, 0.45);
-          transition: all 0.25s ease;
-        }
-        .dn-gradient-btn:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 16px 36px -6px rgba(0, 212, 255, 0.52);
-          filter: brightness(1.06);
-        }
-      `}</style>
+
 
       {/* ===================================================================== */}
       {/* 1. STICKY RESPONSIVE NAVIGATION BAR                                   */}
       {/* ===================================================================== */}
       <header
-        className={`sticky top-0 z-50 border-b border-[#00D4FF]/15 transition-all duration-300 ${
+        className={`sticky top-0 z-50 border-b border-[#74E5D9]/15 transition-all duration-300 ${
           scrolled
-            ? 'bg-[#020B1C]/95 backdrop-blur-xl shadow-2xl shadow-black/60'
-            : 'bg-[#020B1C]/85 backdrop-blur-lg'
+            ? 'bg-[#10181C]/95 backdrop-blur-xl shadow-2xl shadow-black/60'
+            : 'bg-[#10181C]/85 backdrop-blur-lg'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           <a
             href="#home"
             onClick={() => handleNavClick('#home')}
-            aria-label="DN TECH SOLUTIONS Home"
+            aria-label="DN TECH SOLUTION Home"
           >
-            <BrandLogo showTagline={true} />
+            <span className="enterprise-wordmark">{COMPANY_INFO.name}</span>
           </a>
 
           {/* Desktop Links */}
@@ -1007,12 +701,12 @@ export default function App() {
                   href={item.href}
                   onClick={() => handleNavClick(item.href)}
                   className={`text-sm font-medium transition-colors py-1 relative ${
-                    isActive ? 'text-white' : 'text-[#B8C7DA] hover:text-white'
+                    isActive ? 'text-white' : 'text-[#CBD7D8] hover:text-white'
                   }`}
                 >
                   {item.label}
                   {isActive && (
-                    <span className="absolute left-0 right-0 -bottom-1 h-0.5 rounded-full bg-gradient-to-r from-[#006BFF] to-[#00D4FF]" />
+                    <span className="absolute left-0 right-0 -bottom-1 h-0.5 rounded-full bg-gradient-to-r from-[#2F9489] to-[#74E5D9]" />
                   )}
                 </a>
               );
@@ -1026,7 +720,7 @@ export default function App() {
               onClick={() => handleNavClick('#contact')}
               className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white dn-gradient-btn"
             >
-              Let&apos;s Talk
+              Get in touch
               <ArrowUpRight className="w-4 h-4" />
             </a>
 
@@ -1035,7 +729,7 @@ export default function App() {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileMenuOpen}
-              className="lg:hidden p-2.5 rounded-xl bg-[#071A35] border border-[#00D4FF]/25 text-white hover:border-[#00D4FF]"
+              className="lg:hidden p-2.5 rounded-xl bg-[#1B292F] border border-[#74E5D9]/25 text-white hover:border-[#74E5D9]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -1044,13 +738,13 @@ export default function App() {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-[#041229]/98 backdrop-blur-xl border-b border-[#00D4FF]/25 px-4 pt-3 pb-6 space-y-2">
+          <div className="lg:hidden bg-[#041229]/98 backdrop-blur-xl border-b border-[#74E5D9]/25 px-4 pt-3 pb-6 space-y-2">
             {NAV_ITEMS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => handleNavClick(item.href)}
-                className="block px-4 py-3 rounded-xl text-sm font-medium text-[#B8C7DA] hover:text-white bg-[#071A35]/60 border border-transparent hover:border-[#00D4FF]/25"
+                className="block px-4 py-3 rounded-xl text-sm font-medium text-[#CBD7D8] hover:text-white bg-[#1B292F]/60 border border-transparent hover:border-[#74E5D9]/25"
               >
                 {item.label}
               </a>
@@ -1060,7 +754,7 @@ export default function App() {
               onClick={() => handleNavClick('#contact')}
               className="mt-2 w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white dn-gradient-btn"
             >
-              Let&apos;s Talk
+              Get in touch
               <ArrowUpRight className="w-4 h-4" />
             </a>
           </div>
@@ -1070,256 +764,114 @@ export default function App() {
       {/* ===================================================================== */}
       {/* 2. STATIC MULTI-PAGE / VIEW SWITCHER BAR                              */}
       {/* ===================================================================== */}
-      <div className="bg-[#071A35]/75 border-b border-[#00D4FF]/15 py-2.5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#B8C7DA]">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#00D4FF] animate-pulse" />
-            <span>Static Pages View:</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {PAGE_VIEWS.map((view) => (
-              <button
-                key={view.id}
-                type="button"
-                onClick={() => {
-                  setPageView(view.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`btn btn-sm px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  pageView === view.id
-                    ? 'dn-gradient-btn text-white'
-                    : 'bg-[#020B1C]/75 text-[#B8C7DA] border border-[#00D4FF]/20 hover:border-[#00D4FF]/50 hover:text-white'
-                }`}
-              >
-                {view.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
       <main>
         {/* =================================================================== */}
         {/* 3. HERO SECTION                                                     */}
         {/* =================================================================== */}
         {showHomePage && (
-          <section id="home" className="relative overflow-hidden dn-grid-bg py-16 sm:py-24">
-            {/* Ambient Glow Orbs */}
-            <div
-              className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full blur-3xl opacity-30"
-              style={{ background: '#006BFF' }}
-            />
-            <div
-              className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full blur-3xl opacity-25"
-              style={{ background: '#00D4FF' }}
-            />
-
-            <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
-              {/* Left Column */}
-              <div className="lg:col-span-7">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00D4FF]/10 border border-[#00D4FF]/30 text-[#00D4FF] text-xs font-bold tracking-[0.14em] mb-6">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{COMPANY_INFO.tagline}</span>
-                </div>
-
-                <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold leading-[1.15] tracking-tight mb-6">
-                  Transforming Ideas Into{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] via-[#00A8FF] to-[#00D4FF] bg-clip-text text-transparent">
-                    Powerful Digital Solutions
-                  </span>
-                </h1>
-
-                <p className="text-base sm:text-lg text-[#B8C7DA] leading-relaxed max-w-2xl mb-8">
-                  We build intelligent software solutions, custom web applications, mobile
-                  applications, QR-based platforms, and scalable enterprise systems that
-                  help businesses grow.
-                </p>
-
-                <div className="flex flex-wrap gap-4 mb-10">
-                  <a
-                    href="#services"
-                    onClick={() => handleNavClick('#services')}
-                    className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-semibold text-sm sm:text-base text-white dn-gradient-btn"
-                  >
-                    Explore Our Services
-                    <ArrowRight className="w-4 h-4" />
+          <>
+            <section id="home" className="enterprise-hero">
+              <img
+                className="enterprise-hero-image"
+                src={heroArtwork}
+                alt="Engineers inspecting a robotic arm in a manufacturing lab"
+                fetchPriority="high"
+              />
+              <div className="enterprise-shell enterprise-hero-content">
+                <h1>Software for complex operations.</h1>
+                <p>Enterprise applications, intelligent automation, and cloud engineering.</p>
+                <div className="enterprise-actions">
+                  <a className="enterprise-button enterprise-button-primary" href="#contact" onClick={() => handleNavClick('#contact')}>
+                    Discuss a project <ArrowUpRight size={18} aria-hidden="true" />
                   </a>
-                  <a
-                    href="#contact"
-                    onClick={() => handleNavClick('#contact')}
-                    className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-semibold text-sm sm:text-base text-white bg-[#071A35]/80 border border-[#00D4FF]/35 hover:bg-[#006BFF]/20 hover:border-[#00D4FF] transition-all"
-                  >
-                    <MessageSquare className="w-4 h-4 text-[#00D4FF]" />
-                    Contact Us
+                  <a className="enterprise-button enterprise-button-secondary" href="#services" onClick={() => handleNavClick('#services')}>
+                    Explore services
                   </a>
                 </div>
+              </div>
+            </section>
 
-                {/* 4 Key Highlights */}
-                <div className="grid sm:grid-cols-2 gap-3.5">
-                  {HERO_HIGHLIGHTS.map((item) => {
-                    const IconComp = item.icon;
-                    return (
-                      <div
-                        key={item.title}
-                        className="flex items-center gap-3 p-3.5 rounded-xl bg-[#071A35]/65 border border-[#00D4FF]/18"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center shrink-0">
-                          <IconComp className="w-4 h-4" />
-                        </div>
-                        <span className="text-sm font-semibold text-[#E8F3FF]">
-                          {item.title}
-                        </span>
+            <section className="enterprise-feature-section" aria-labelledby="enterprise-feature-title">
+              <div className="enterprise-shell">
+                <h2 id="enterprise-feature-title">What we build</h2>
+                <div className="enterprise-features">
+                  {SERVICE_FEATURES.map(({ title, description, href, imageClass }) => (
+                    <a className="enterprise-feature" key={title} href={href} onClick={() => handleNavClick(href)}>
+                      <div className={`enterprise-feature-image ${imageClass}`}>
+                        <h3>{title}</h3>
+                        <ArrowUpRight size={22} aria-hidden="true" />
                       </div>
-                    );
-                  })}
+                      <p>{description}</p>
+                    </a>
+                  ))}
                 </div>
               </div>
-
-              {/* Right Column: Enterprise Architecture Visual Card */}
-              <div className="lg:col-span-5">
-                <div className="rounded-2xl p-6 sm:p-7 bg-gradient-to-br from-[#071A35]/90 to-[#020B1C]/95 border border-[#00D4FF]/30 shadow-2xl shadow-[#006BFF]/25">
-                  <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#00D4FF]/15">
-                    <div className="flex items-center gap-2" aria-hidden="true">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F]" />
-                    </div>
-                    <span className="text-xs font-bold tracking-wider text-[#00D4FF]">
-                      DN-SYSTEMS // ENTERPRISE STACK
-                    </span>
-                  </div>
-
-                  <div className="space-y-3.5">
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#020B1C]/75 border border-[#00D4FF]/20">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center shrink-0">
-                          <QrCode className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-white">
-                            QR Intelligence &amp; Anti-Fraud
-                          </div>
-                          <div className="text-xs text-[#B8C7DA]">
-                            Generation, Validation &amp; Real-Time Tracking
-                          </div>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#00D4FF]/15 text-[#00D4FF]">
-                        Verified
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#020B1C]/75 border border-[#00D4FF]/20">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center shrink-0">
-                          <Server className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-white">
-                            Java 17 / 21 &amp; Spring Boot 3
-                          </div>
-                          <div className="text-xs text-[#B8C7DA]">
-                            REST APIs, Spring Security &amp; Hibernate
-                          </div>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#00D4FF]/15 text-[#00D4FF]">
-                        Scalable
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#020B1C]/75 border border-[#00D4FF]/20">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center shrink-0">
-                          <Smartphone className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-white">
-                            React Web &amp; Mobile Apps
-                          </div>
-                          <div className="text-xs text-[#B8C7DA]">
-                            Android, iOS &amp; Management Dashboards
-                          </div>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#00D4FF]/15 text-[#00D4FF]">
-                        Responsive
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#020B1C]/75 border border-[#00D4FF]/20">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center shrink-0">
-                          <ShieldCheck className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-white">
-                            AWS Cloud &amp; DevOps CI/CD
-                          </div>
-                          <div className="text-xs text-[#B8C7DA]">
-                            EC2, S3, RDS, GitHub Actions &amp; SSL
-                          </div>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#00D4FF]/15 text-[#00D4FF]">
-                        Secured
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+            </section>
+          </>
         )}
 
+        <nav className="enterprise-view-nav" aria-label="Browse page views">
+          <div className="enterprise-shell">
+            {PAGE_VIEWS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={pageView === id}
+                onClick={() => {
+                  setPageView(id);
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
         {/* =================================================================== */}
-        {/* 4. ABOUT DN TECH SOLUTIONS                                               */}
+        {/* 4. ABOUT DN TECH SOLUTION                                               */}
         {/* =================================================================== */}
         {showHomePage && (
           <section
             id="about"
-            className="py-20 sm:py-24 bg-[#071A35]/30 border-y border-[#00D4FF]/10"
+            className="py-20 sm:py-24 bg-[#1B292F]/30 border-y border-[#74E5D9]/10"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
               <div className="lg:col-span-6">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-4">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-4">
                   Who We Are
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-5">
                   About{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
-                    DN TECH SOLUTIONS
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
+                    DN TECH SOLUTION
                   </span>
                 </h2>
-                <p className="text-[#B8C7DA] text-base leading-relaxed mb-4">
-                  DN TECH SOLUTIONS is a technology-focused software development service provider
+                <p className="text-[#CBD7D8] text-base leading-relaxed mb-4">
+                  DN TECH SOLUTION is a technology-focused software development service provider
                   delivering innovative, reliable, and scalable digital solutions. We help
                   businesses, government organizations, NGOs, startups, and enterprises
                   transform their ideas into practical software applications.
                 </p>
-                <p className="text-[#B8C7DA] text-base leading-relaxed mb-7">
+                <p className="text-[#CBD7D8] text-base leading-relaxed mb-7">
                   Our focus is on quality development, modern technologies, secure
                   architecture, and customer satisfaction.
                 </p>
 
                 {/* Founder Card Strip */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-[#071A35]/80 border border-[#00D4FF]/25 flex flex-wrap items-center justify-between gap-4">
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#1B292F]/80 border border-[#74E5D9]/25 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#006BFF]/30 to-[#00D4FF]/20 border border-[#00D4FF]/35 flex items-center justify-center text-[#00D4FF]">
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#2F9489]/30 to-[#74E5D9]/20 border border-[#74E5D9]/35 flex items-center justify-center text-[#74E5D9]">
                       <UserCheck className="w-6 h-6" />
                     </div>
                     <div>
                       <div className="font-bold text-white text-base">
                         {COMPANY_INFO.founder}
                       </div>
-                      <div className="text-xs sm:text-sm font-medium text-[#00D4FF]">
+                      <div className="text-xs sm:text-sm font-medium text-[#74E5D9]">
                         {COMPANY_INFO.designation}
                       </div>
                     </div>
-                  </div>
-                  <div className="inline-flex items-center gap-2 text-xs sm:text-sm text-[#B8C7DA]">
-                    <MapPin className="w-4 h-4 text-[#00D4FF]" />
-                    <span>{COMPANY_INFO.location}</span>
                   </div>
                 </div>
               </div>
@@ -1330,11 +882,11 @@ export default function App() {
                   const IconComp = pillar.icon;
                   return (
                     <div key={pillar.title} className="dn-glass rounded-2xl p-6">
-                      <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#006BFF]/25 to-[#00D4FF]/20 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center mb-4">
+                      <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2F9489]/25 to-[#74E5D9]/20 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center mb-4">
                         <IconComp className="w-5 h-5" />
                       </div>
                       <h3 className="text-lg font-bold text-white mb-2">{pillar.title}</h3>
-                      <p className="text-sm text-[#B8C7DA] leading-relaxed">
+                      <p className="text-sm text-[#CBD7D8] leading-relaxed">
                         {pillar.description}
                       </p>
                     </div>
@@ -1352,19 +904,18 @@ export default function App() {
           <section id="visiting-card" className="py-20 sm:py-24">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-10">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   Digital Visiting Card &amp; vCard QR
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Scan to Save{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     Professional Contact
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
-                  Point your smartphone camera at the QR code below to instantly load Dharma
-                  Routhu&apos;s professional details—Name, Designation, Company, Mobile,
-                  Email, and LinkedIn profile—directly into your phone contacts.
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
+                  Scan the QR code with your phone camera, then tap Save Contact
+                  to add Dharma Routhu’s name, role, company, and business email.
                 </p>
               </div>
 
@@ -1376,7 +927,7 @@ export default function App() {
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                     cardSide === 'front'
                       ? 'dn-gradient-btn text-white'
-                      : 'bg-[#071A35] text-[#B8C7DA] border border-[#00D4FF]/25 hover:text-white'
+                      : 'bg-[#1B292F] text-[#CBD7D8] border border-[#74E5D9]/25 hover:text-white'
                   }`}
                 >
                   <FlipHorizontal className="w-4 h-4" />
@@ -1388,7 +939,7 @@ export default function App() {
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                     cardSide === 'back'
                       ? 'dn-gradient-btn text-white'
-                      : 'bg-[#071A35] text-[#B8C7DA] border border-[#00D4FF]/25 hover:text-white'
+                      : 'bg-[#1B292F] text-[#CBD7D8] border border-[#74E5D9]/25 hover:text-white'
                   }`}
                 >
                   <FlipHorizontal className="w-4 h-4" />
@@ -1400,7 +951,7 @@ export default function App() {
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                     cardSide === 'both'
                       ? 'dn-gradient-btn text-white'
-                      : 'bg-[#071A35] text-[#B8C7DA] border border-[#00D4FF]/25 hover:text-white'
+                      : 'bg-[#1B292F] text-[#CBD7D8] border border-[#74E5D9]/25 hover:text-white'
                   }`}
                 >
                   Show Both Sides
@@ -1416,69 +967,48 @@ export default function App() {
                 {/* FRONT OF VISITING CARD */}
                 {(cardSide === 'front' || cardSide === 'both') && (
                   <div
-                    className="rounded-3xl p-6 sm:p-8 border border-[#00D4FF]/35 shadow-2xl shadow-[#006BFF]/25 relative overflow-hidden"
+                    className="rounded-3xl p-6 sm:p-8 border border-[#74E5D9]/35 shadow-2xl shadow-[#2F9489]/25 relative overflow-hidden"
                     style={{
                       background:
-                        'linear-gradient(125deg, #020B1C 0%, #071E42 52%, #0A2E63 100%)',
+                        'linear-gradient(125deg, #10181C 0%, #071E42 52%, #0A2E63 100%)',
                     }}
                   >
                     <div className="grid sm:grid-cols-12 gap-6 items-center">
                       <div className="sm:col-span-7">
                         <BrandLogo showTagline={true} />
 
-                        <div className="mt-6 pl-3.5 border-l-[3px] border-[#00D4FF]">
+                        <div className="mt-6 pl-3.5 border-l-[3px] border-[#74E5D9]">
                           <h3 className="text-2xl font-extrabold text-white">
                             {COMPANY_INFO.founder}
                           </h3>
-                          <p className="text-sm font-semibold text-[#00D4FF] mt-0.5">
+                          <p className="text-sm font-semibold text-[#74E5D9] mt-0.5">
                             {COMPANY_INFO.designation}
                           </p>
                         </div>
 
                         <div className="mt-5 space-y-2.5 text-sm">
                           <a
-                            href={`tel:${COMPANY_INFO.phoneRaw}`}
-                            className="flex items-center gap-2.5 text-white hover:text-[#00D4FF] transition-colors"
+                            href={`mailto:${COMPANY_INFO.inquiryEmail}`}
+                            className="flex items-center gap-2.5 text-white hover:text-[#74E5D9] transition-colors break-all"
                           >
-                            <Phone className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                            <span>{COMPANY_INFO.phoneDisplay}</span>
+                            <Mail className="w-4 h-4 text-[#74E5D9] shrink-0" />
+                            <span>{COMPANY_INFO.inquiryEmail}</span>
                           </a>
 
-                          <a
-                            href={`mailto:${COMPANY_INFO.email}`}
-                            className="flex items-center gap-2.5 text-white hover:text-[#00D4FF] transition-colors break-all"
-                          >
-                            <Mail className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                            <span>{COMPANY_INFO.email}</span>
-                          </a>
 
-                          <a
-                            href={COMPANY_INFO.linkedin}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-2.5 text-[#00D4FF] hover:underline break-all"
-                          >
-                            <Linkedin className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                            <span>linkedin.com/in/dharmarouthu009</span>
-                          </a>
-
-                          <div className="flex items-center gap-2.5 text-[#B8C7DA]">
-                            <MapPin className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                            <span>{COMPANY_INFO.location}</span>
-                          </div>
                         </div>
                       </div>
 
                       {/* Real Scannable QR Box */}
-                      <div className="sm:col-span-5 flex flex-col items-center text-center p-4 rounded-2xl bg-[#020B1C]/80 border border-[#00D4FF]/30">
+                      <div className="sm:col-span-5 flex flex-col items-center text-center p-4 rounded-2xl bg-[#10181C]/80 border border-[#74E5D9]/30">
                         <div className="p-2.5 bg-white rounded-xl shadow-lg mb-3">
                           <ScannableQRCode value={vCardPayload} size={144} />
                         </div>
                         <div className="text-xs font-bold text-white">
                           Scan to Save Contact
                         </div>
-                        <div className="text-[11px] text-[#B8C7DA] mt-1 mb-3">
-                          vCard 3.0 &bull; Phone, Email &amp; LinkedIn
+                        <div className="text-[11px] text-[#CBD7D8] mt-1 mb-3">
+                          Company and business email
                         </div>
                         <button
                           type="button"
@@ -1496,97 +1026,97 @@ export default function App() {
                 {/* BACK OF VISITING CARD */}
                 {(cardSide === 'back' || cardSide === 'both') && (
                   <div
-                    className="rounded-3xl p-6 sm:p-8 border border-[#00D4FF]/35 shadow-2xl shadow-[#006BFF]/25 flex flex-col justify-between"
+                    className="rounded-3xl p-6 sm:p-8 border border-[#74E5D9]/35 shadow-2xl shadow-[#2F9489]/25 flex flex-col justify-between"
                     style={{
                       background:
-                        'linear-gradient(135deg, #020B1C 0%, #071A35 55%, #06254E 100%)',
+                        'linear-gradient(135deg, #10181C 0%, #1B292F 55%, #06254E 100%)',
                     }}
                   >
                     <div>
-                      <div className="inline-block px-3.5 py-1 rounded-lg bg-gradient-to-r from-[#006BFF] to-[#00D4FF] text-[#020B1C] font-extrabold text-xs uppercase tracking-wider mb-5">
+                      <div className="inline-block px-3.5 py-1 rounded-lg bg-gradient-to-r from-[#2F9489] to-[#74E5D9] text-[#10181C] font-extrabold text-xs uppercase tracking-wider mb-5">
                         Our Services
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-4">
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <QrCode className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               QR Code Based Applications
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               QR Generation | Validation | Tracking | Fraud Detection
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <Globe className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               Web Application Development
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               Enterprise &amp; Custom Business Applications
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <Smartphone className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               Mobile App Development
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               Android &amp; iOS (Native / Hybrid)
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <Cloud className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               Deployment &amp; Cloud Solutions
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               AWS (EC2, S3, RDS) | CI/CD | DevOps | Hosting
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <Server className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               Java Application Development
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               Java 17 / 21 | Spring Boot 3 | Spring Security | Hibernate | REST APIs
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center shrink-0">
                             <Wrench className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">
                               Application Support &amp; Maintenance
                             </div>
-                            <div className="text-xs text-[#B8C7DA] mt-0.5">
+                            <div className="text-xs text-[#CBD7D8] mt-0.5">
                               Enhancements | Bug Fixes | Upgrades | Security
                             </div>
                           </div>
@@ -1594,21 +1124,21 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 mt-6 border-t border-[#00D4FF]/20 text-xs font-semibold text-white">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 mt-6 border-t border-[#74E5D9]/20 text-xs font-semibold text-white">
                       <div className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                        <ShieldCheck className="w-4 h-4 text-[#74E5D9] shrink-0" />
                         <span>Reliable Solutions</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                        <Lock className="w-4 h-4 text-[#74E5D9] shrink-0" />
                         <span>Scalable &amp; Secure</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Clock className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                        <Clock className="w-4 h-4 text-[#74E5D9] shrink-0" />
                         <span>On-Time Delivery</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Target className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                        <Target className="w-4 h-4 text-[#74E5D9] shrink-0" />
                         <span>Client-Focused</span>
                       </div>
                     </div>
@@ -1625,26 +1155,45 @@ export default function App() {
         {showServicesPage && (
           <section
             id="services"
-            className="py-20 sm:py-24 bg-[#071A35]/25 border-t border-[#00D4FF]/10"
+            className="py-20 sm:py-24 bg-[#1B292F]/25 border-t border-[#74E5D9]/10"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   What We Deliver
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Comprehensive{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     Software &amp; Digital Services
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   End-to-end engineering across QR code ecosystems, custom enterprise web
                   portals, Java Spring Boot backends, mobile apps, and AWS cloud
                   infrastructure.
                 </p>
               </div>
 
+              <div className="integration-showcase" aria-labelledby="integration-heading">
+                <div className="integration-intro">
+                  <h3 id="integration-heading">Connect the systems your business relies on</h3>
+                  <p>Bring devices, partner platforms, mobile apps, and enterprise software into the same workflow.</p>
+                </div>
+                <div className="integration-grid">
+                  {INTEGRATION_CAPABILITIES.map(({ title, description, imageClass }) => (
+                    <article className="integration-card" key={title}>
+                      <div className={`integration-artwork ${imageClass}`} aria-hidden="true" />
+                      <div className="integration-card-content">
+                        <h4>{title}</h4>
+                        <p>{description}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+
+              <h3 className="text-2xl sm:text-3xl font-bold mb-5">Engineering services</h3>
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {SERVICES_DATA.map((service) => {
                   const IconComp = service.icon;
@@ -1657,13 +1206,10 @@ export default function App() {
                         <div className="w-12 h-12 rounded-2xl dn-gradient-btn flex items-center justify-center text-white">
                           <IconComp className="w-6 h-6" />
                         </div>
-                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#00D4FF]/10 border border-[#00D4FF]/25 text-[#00D4FF]">
-                          Service {service.code}
-                        </span>
                       </div>
 
                       <h3 className="text-xl font-bold text-white mb-2.5">{service.title}</h3>
-                      <p className="text-sm text-[#B8C7DA] mb-5 leading-relaxed">
+                      <p className="text-sm text-[#CBD7D8] mb-5 leading-relaxed">
                         {service.shortDescription}
                       </p>
 
@@ -1673,7 +1219,7 @@ export default function App() {
                             key={item}
                             className="flex items-start gap-2.5 text-sm text-[#DCE8F8]"
                           >
-                            <CheckCircle2 className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 text-[#74E5D9] shrink-0 mt-0.5" />
                             <span>{item}</span>
                           </li>
                         ))}
@@ -1682,7 +1228,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSelectedService(service)}
-                        className="inline-flex items-center gap-2 pt-4 border-t border-[#00D4FF]/15 text-sm font-semibold text-[#00D4FF] hover:text-white transition-colors"
+                        className="inline-flex items-center gap-2 pt-4 border-t border-[#74E5D9]/15 text-sm font-semibold text-[#74E5D9] hover:text-white transition-colors"
                       >
                         Learn More
                         <ArrowRight className="w-4 h-4" />
@@ -1699,19 +1245,19 @@ export default function App() {
         {/* 7. SPECIALIZED SOLUTIONS                                            */}
         {/* =================================================================== */}
         {showServicesPage && (
-          <section className="py-20 sm:py-24 bg-[#071A35]/40 border-y border-[#00D4FF]/10">
+          <section id="platforms" className="py-20 sm:py-24 bg-[#1B292F]/40 border-y border-[#74E5D9]/10">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   Specialized Platforms
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Smart Digital Solutions{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     For Every Business
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   Purpose-built software platforms engineered to automate operations,
                   prevent counterfeiting, and bring real-time visibility across
                   organizations.
@@ -1724,15 +1270,15 @@ export default function App() {
                   return (
                     <div key={sol.number} className="dn-glass rounded-2xl p-6">
                       <div className="flex items-center justify-between mb-4">
-                        <div className="w-11 h-11 rounded-xl bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center">
+                        <div className="w-11 h-11 rounded-xl bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center">
                           <IconComp className="w-5 h-5" />
                         </div>
-                        <span className="text-xs font-extrabold text-[#00D4FF]">
+                        <span className="text-xs font-extrabold text-[#74E5D9]">
                           #{sol.number}
                         </span>
                       </div>
                       <h3 className="text-base font-bold text-white mb-2">{sol.title}</h3>
-                      <p className="text-sm text-[#B8C7DA] leading-relaxed">
+                      <p className="text-sm text-[#CBD7D8] leading-relaxed">
                         {sol.description}
                       </p>
                     </div>
@@ -1750,16 +1296,16 @@ export default function App() {
           <section id="technologies" className="py-20 sm:py-24">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   Technology Stack
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Technologies{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     We Work With
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   Battle-tested enterprise frameworks, modern frontend libraries,
                   relational databases, and cloud automation tools.
                 </p>
@@ -1770,8 +1316,8 @@ export default function App() {
                   const IconComp = group.icon;
                   return (
                     <div key={group.category} className="dn-glass rounded-2xl p-6">
-                      <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#00D4FF]/15">
-                        <div className="w-9 h-9 rounded-lg bg-[#006BFF]/25 text-[#00D4FF] flex items-center justify-center">
+                      <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#74E5D9]/15">
+                        <div className="w-9 h-9 rounded-lg bg-[#2F9489]/25 text-[#74E5D9] flex items-center justify-center">
                           <IconComp className="w-4 h-4" />
                         </div>
                         <h3 className="text-lg font-bold text-white">{group.category}</h3>
@@ -1781,9 +1327,9 @@ export default function App() {
                         {group.items.map((tech) => (
                           <span
                             key={tech}
-                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#020B1C]/80 border border-[#00D4FF]/20 text-xs sm:text-sm font-semibold text-[#E8F3FF] hover:border-[#00D4FF] hover:bg-[#006BFF]/20 transition-all"
+                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#10181C]/80 border border-[#74E5D9]/20 text-xs sm:text-sm font-semibold text-[#E8F3FF] hover:border-[#74E5D9] hover:bg-[#2F9489]/20 transition-all"
                           >
-                            <span className="w-2 h-2 rounded-full bg-[#00D4FF]" />
+                            <span className="w-2 h-2 rounded-full bg-[#74E5D9]" />
                             {tech}
                           </span>
                         ))}
@@ -1802,20 +1348,20 @@ export default function App() {
         {showServicesPage && (
           <section
             id="process"
-            className="py-20 sm:py-24 bg-[#071A35]/35 border-y border-[#00D4FF]/10"
+            className="py-20 sm:py-24 bg-[#1B292F]/35 border-y border-[#74E5D9]/10"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   How We Build
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Our{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     Development Process
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   A structured, transparent seven-stage engineering lifecycle that turns
                   complex requirements into reliable production software.
                 </p>
@@ -1828,7 +1374,7 @@ export default function App() {
                       {item.step}
                     </div>
                     <h3 className="text-base font-bold text-white mb-2">{item.title}</h3>
-                    <p className="text-sm text-[#B8C7DA] leading-relaxed">
+                    <p className="text-sm text-[#CBD7D8] leading-relaxed">
                       {item.description}
                     </p>
                   </div>
@@ -1839,22 +1385,22 @@ export default function App() {
         )}
 
         {/* =================================================================== */}
-        {/* 10. WHY CHOOSE DN TECH SOLUTIONS                                         */}
+        {/* 10. WHY CHOOSE DN TECH SOLUTION                                         */}
         {/* =================================================================== */}
         {showServicesPage && (
           <section className="py-20 sm:py-24">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   Our Commitment
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Why Choose{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
-                    DN TECH SOLUTIONS?
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
+                    DN TECH SOLUTION?
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   Practical technical consulting, clean engineering standards, and direct
                   accountability on every project we deliver.
                 </p>
@@ -1865,11 +1411,11 @@ export default function App() {
                   const IconComp = item.icon;
                   return (
                     <div key={item.title} className="dn-glass rounded-2xl p-6">
-                      <div className="w-11 h-11 rounded-xl bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] flex items-center justify-center mb-4">
+                      <div className="w-11 h-11 rounded-xl bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] flex items-center justify-center mb-4">
                         <IconComp className="w-5 h-5" />
                       </div>
                       <h3 className="text-base font-bold text-white mb-2">{item.title}</h3>
-                      <p className="text-sm text-[#B8C7DA] leading-relaxed">
+                      <p className="text-sm text-[#CBD7D8] leading-relaxed">
                         {item.description}
                       </p>
                     </div>
@@ -1886,172 +1432,109 @@ export default function App() {
         {showContactPage && (
           <section
             id="contact"
-            className="py-20 sm:py-24 bg-[#071A35]/35 border-t border-[#00D4FF]/10"
+            className="py-20 sm:py-24 bg-[#1B292F]/35 border-t border-[#74E5D9]/10"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center max-w-2xl mx-auto mb-14">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/20 border border-[#00D4FF]/30 text-[#00D4FF] mb-3">
+                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/20 border border-[#74E5D9]/30 text-[#74E5D9] mb-3">
                   Get In Touch
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold mb-3">
                   Have a Project{' '}
-                  <span className="bg-gradient-to-r from-[#006BFF] to-[#00D4FF] bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#2F9489] to-[#74E5D9] bg-clip-text text-transparent">
                     in Mind?
                   </span>
                 </h2>
-                <p className="text-sm sm:text-base text-[#B8C7DA]">
+                <p className="text-sm sm:text-base text-[#CBD7D8]">
                   Let&apos;s discuss your ideas and turn them into powerful digital
                   solutions.
                 </p>
               </div>
 
               <div className="grid lg:grid-cols-12 gap-8 items-start">
-                {/* Left Column: Direct Details, WhatsApp, LinkedIn & Scannable vCard QR */}
+                {/* Left Column: Business contacts and vCard */}
                 <div className="lg:col-span-5 dn-glass rounded-2xl p-6 sm:p-8">
                   <h3 className="text-xl font-bold text-white mb-1.5">
                     Contact Information
                   </h3>
-                  <p className="text-sm text-[#B8C7DA] mb-6">
-                    Reach out directly via phone, email, LinkedIn, or WhatsApp for
-                    consultations and project discussions.
+                  <p className="text-sm text-[#CBD7D8] mb-6">
+                    Choose the right contact for your inquiry.
                   </p>
 
                   <div className="space-y-3 mb-6">
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
+                      <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
                         <User className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-xs text-[#7F95B2]">Name</div>
+                        <div className="text-xs text-[#A5BBBD]">Name</div>
                         <div className="text-sm font-semibold text-white">
                           {COMPANY_INFO.founder}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
+                      <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
                         <Building2 className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-xs text-[#7F95B2]">Company</div>
+                        <div className="text-xs text-[#A5BBBD]">Company</div>
                         <div className="text-sm font-semibold text-white">
                           {COMPANY_INFO.name}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
+                      <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
                         <Briefcase className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-xs text-[#7F95B2]">Designation</div>
+                        <div className="text-xs text-[#A5BBBD]">Designation</div>
                         <div className="text-sm font-semibold text-white">
                           {COMPANY_INFO.designation}
                         </div>
                       </div>
                     </div>
 
-                    <a
-                      href={`tel:${COMPANY_INFO.phoneRaw}`}
-                      className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15 hover:border-[#00D4FF] transition-colors"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
-                        <Phone className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#7F95B2]">Mobile (Click to Call)</div>
-                        <div className="text-sm font-semibold text-[#00D4FF]">
-                          {COMPANY_INFO.phoneDisplay}
+                    {businessContacts.map(({ label, email }) => (
+                      <a
+                        key={email}
+                        href={`mailto:${email}`}
+                        className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15 hover:border-[#74E5D9] transition-colors"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
+                          <Mail className="w-5 h-5" />
                         </div>
-                      </div>
-                    </a>
-
-                    <a
-                      href={`mailto:${COMPANY_INFO.email}`}
-                      className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15 hover:border-[#00D4FF] transition-colors"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
-                        <Mail className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#7F95B2]">Email (Click to Mail)</div>
-                        <div className="text-sm font-semibold text-[#00D4FF] break-all">
-                          {COMPANY_INFO.email}
+                        <div className="min-w-0">
+                          <div className="text-xs text-[#A5BBBD]">{label}</div>
+                          <div className="text-sm font-semibold text-[#74E5D9] break-all">
+                            {email}
+                          </div>
                         </div>
-                      </div>
-                    </a>
+                      </a>
+                    ))}
 
-                    <a
-                      href={COMPANY_INFO.linkedin}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15 hover:border-[#00D4FF] transition-colors"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
-                        <Linkedin className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#7F95B2]">LinkedIn Profile</div>
-                        <div className="text-sm font-semibold text-[#00D4FF] break-all">
-                          {COMPANY_INFO.linkedin}
-                        </div>
-                      </div>
-                    </a>
-
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#020B1C]/70 border border-[#00D4FF]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#006BFF]/20 text-[#00D4FF] flex items-center justify-center shrink-0">
-                        <MapPin className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#7F95B2]">Location</div>
-                        <div className="text-sm font-semibold text-white">
-                          {COMPANY_INFO.location}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex flex-wrap gap-3 mb-6">
-                    <a
-                      href={`https://wa.me/${COMPANY_INFO.whatsappNumber}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/30 transition-all"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      Chat on WhatsApp
-                    </a>
-                    <a
-                      href={COMPANY_INFO.linkedin}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white bg-[#020B1C] border border-[#00D4FF]/30 hover:border-[#00D4FF] transition-all"
-                    >
-                      <Linkedin className="w-4 h-4 text-[#00D4FF]" />
-                      LinkedIn
-                    </a>
                   </div>
 
                   {/* Scannable vCard QR */}
-                  <div className="p-4 rounded-2xl bg-[#020B1C]/85 border border-[#00D4FF]/25 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+                  <div className="p-4 rounded-2xl bg-[#10181C]/85 border border-[#74E5D9]/25 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
                     <div className="p-2 bg-white rounded-xl shrink-0">
-                      <ScannableQRCode value={vCardPayload} size={108} />
+                      <ScannableQRCode value={vCardPayload} size={144} />
                     </div>
                     <div>
                       <div className="text-sm font-bold text-white mb-1">
                         Scan for Professional vCard
                       </div>
-                      <p className="text-xs text-[#B8C7DA] leading-relaxed mb-2.5">
+                      <p className="text-xs text-[#CBD7D8] leading-relaxed mb-2.5">
                         Scan with your camera to save <strong>{COMPANY_INFO.founder}</strong>{' '}
-                        ({COMPANY_INFO.name}) with mobile, email, and LinkedIn.
+                        ({COMPANY_INFO.name}) with his role and the company email.
                       </p>
                       <button
                         type="button"
                         onClick={handleDownloadVCard}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00D4FF] hover:underline"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#74E5D9] hover:underline"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Download .VCF File
@@ -2060,17 +1543,16 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Right Column: Static Mailto Inquiry Form */}
+                {/* Right Column: Project Inquiry Form */}
                 <div className="lg:col-span-7 dn-glass rounded-2xl p-6 sm:p-8">
                   <h3 className="text-xl font-bold text-white mb-1.5">
                     Send Project Inquiry
                   </h3>
-                  <p className="text-sm text-[#B8C7DA] mb-6">
-                    Fill in your project requirements below to compose a pre-filled email
-                    directly to DN TECH SOLUTIONS.
+                  <p className="text-sm text-[#CBD7D8] mb-6">
+                    Send your project details to our support team at <strong>{COMPANY_INFO.supportEmail}</strong>.
                   </p>
 
-                  <form onSubmit={handleMailtoSubmit} className="space-y-4">
+                  <form onSubmit={handleSendMail} className="space-y-4">
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label
@@ -2082,12 +1564,13 @@ export default function App() {
                         <input
                           id="contact-name"
                           name="name"
+                          maxLength={100}
                           type="text"
                           required
                           placeholder="Enter your full name"
                           value={formData.name}
                           onChange={handleFormChange}
-                          className="w-full px-4 py-3 rounded-xl bg-[#020B1C]/85 border border-[#00D4FF]/25 text-sm text-white placeholder-[#6D84A3] focus:outline-none focus:border-[#00D4FF]"
+                          className="w-full px-4 py-3 rounded-xl bg-[#10181C]/85 border border-[#74E5D9]/25 text-sm text-white placeholder-[#9CAFB2] focus:outline-none focus:border-[#74E5D9]"
                         />
                       </div>
 
@@ -2101,12 +1584,13 @@ export default function App() {
                         <input
                           id="contact-email"
                           name="email"
+                          maxLength={254}
                           type="email"
                           required
                           placeholder="you@company.com"
                           value={formData.email}
                           onChange={handleFormChange}
-                          className="w-full px-4 py-3 rounded-xl bg-[#020B1C]/85 border border-[#00D4FF]/25 text-sm text-white placeholder-[#6D84A3] focus:outline-none focus:border-[#00D4FF]"
+                          className="w-full px-4 py-3 rounded-xl bg-[#10181C]/85 border border-[#74E5D9]/25 text-sm text-white placeholder-[#9CAFB2] focus:outline-none focus:border-[#74E5D9]"
                         />
                       </div>
 
@@ -2120,11 +1604,12 @@ export default function App() {
                         <input
                           id="contact-phone"
                           name="phone"
+                          maxLength={40}
                           type="tel"
                           placeholder="+91 XXXXX XXXXX"
                           value={formData.phone}
                           onChange={handleFormChange}
-                          className="w-full px-4 py-3 rounded-xl bg-[#020B1C]/85 border border-[#00D4FF]/25 text-sm text-white placeholder-[#6D84A3] focus:outline-none focus:border-[#00D4FF]"
+                          className="w-full px-4 py-3 rounded-xl bg-[#10181C]/85 border border-[#74E5D9]/25 text-sm text-white placeholder-[#9CAFB2] focus:outline-none focus:border-[#74E5D9]"
                         />
                       </div>
 
@@ -2138,12 +1623,13 @@ export default function App() {
                         <input
                           id="contact-subject"
                           name="subject"
+                          maxLength={150}
                           type="text"
                           required
                           placeholder="e.g., QR Tracking System / Java Web App"
                           value={formData.subject}
                           onChange={handleFormChange}
-                          className="w-full px-4 py-3 rounded-xl bg-[#020B1C]/85 border border-[#00D4FF]/25 text-sm text-white placeholder-[#6D84A3] focus:outline-none focus:border-[#00D4FF]"
+                          className="w-full px-4 py-3 rounded-xl bg-[#10181C]/85 border border-[#74E5D9]/25 text-sm text-white placeholder-[#9CAFB2] focus:outline-none focus:border-[#74E5D9]"
                         />
                       </div>
                     </div>
@@ -2158,41 +1644,36 @@ export default function App() {
                       <textarea
                         id="contact-message"
                         name="message"
+                          maxLength={4000}
                         rows={5}
                         required
                         placeholder="Describe your project goals, timeline, and key features..."
                         value={formData.message}
                         onChange={handleFormChange}
-                        className="w-full px-4 py-3 rounded-xl bg-[#020B1C]/85 border border-[#00D4FF]/25 text-sm text-white placeholder-[#6D84A3] focus:outline-none focus:border-[#00D4FF] resize-y"
+                        className="w-full px-4 py-3 rounded-xl bg-[#10181C]/85 border border-[#74E5D9]/25 text-sm text-white placeholder-[#9CAFB2] focus:outline-none focus:border-[#74E5D9] resize-y"
                       />
                     </div>
 
                     <button
                       type="submit"
+                      disabled={mailStatus === 'sending'}
                       className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-semibold text-white dn-gradient-btn"
                     >
                       <Send className="w-4 h-4" />
-                      Open Email App &amp; Send Inquiry
+                      {mailStatus === 'sending' ? 'Sending…' : 'Send Mail'}
                     </button>
 
-                    {formSentNotice && (
-                      <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>
-                          Your email client has been triggered with your pre-filled inquiry
-                          to <strong>{COMPANY_INFO.email}</strong>.
-                        </span>
-                      </div>
+                    {mailStatus === 'sent' && (
+                      <p role="status" className="text-sm text-[#74E5D9]">Your inquiry was sent to our support team.</p>
                     )}
-
-                    <div className="p-3.5 rounded-xl bg-[#00D4FF]/10 border border-[#00D4FF]/20 text-xs text-[#B8C7DA] flex items-start gap-2.5">
-                      <Info className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
-                      <span>
-                        Static frontend website: submitting opens your email application via{' '}
-                        <code className="text-[#00D4FF]">mailto:</code> so you can send
-                        your inquiry directly without any backend server or database.
-                      </span>
-                    </div>
+                    {mailStatus === 'error' && (
+                      <p role="alert" className="text-sm text-white">
+                        {mailError}{' '}
+                        <a className="text-[#74E5D9] underline" href={`mailto:${COMPANY_INFO.supportEmail}`}>
+                          Contact support
+                        </a>
+                      </p>
+                    )}
                   </form>
                 </div>
               </div>
@@ -2204,12 +1685,12 @@ export default function App() {
       {/* ===================================================================== */}
       {/* 12. FOOTER                                                            */}
       {/* ===================================================================== */}
-      <footer className="bg-[#010713] border-t border-[#00D4FF]/15 pt-16 pb-8">
+      <footer className="bg-[#010713] border-t border-[#74E5D9]/15 pt-16 pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-[#00D4FF]/10">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-[#74E5D9]/10">
             <div>
               <BrandLogo showTagline={true} />
-              <p className="text-sm text-[#B8C7DA] mt-4 leading-relaxed">
+              <p className="text-sm text-[#CBD7D8] mt-4 leading-relaxed">
                 Delivering custom software engineering, QR code validation systems,
                 enterprise Java applications, and cloud solutions for businesses, startups,
                 NGOs, and organizations.
@@ -2220,12 +1701,12 @@ export default function App() {
               <h4 className="text-sm font-bold uppercase tracking-wider text-white mb-4">
                 Quick Links
               </h4>
-              <ul className="space-y-2.5 text-sm text-[#B8C7DA]">
+              <ul className="space-y-2.5 text-sm text-[#CBD7D8]">
                 <li>
                   <a
                     href="#home"
                     onClick={() => handleNavClick('#home')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Home
                   </a>
@@ -2234,7 +1715,7 @@ export default function App() {
                   <a
                     href="#about"
                     onClick={() => handleNavClick('#about')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     About
                   </a>
@@ -2243,7 +1724,7 @@ export default function App() {
                   <a
                     href="#visiting-card"
                     onClick={() => handleNavClick('#visiting-card')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Visiting Card
                   </a>
@@ -2252,7 +1733,7 @@ export default function App() {
                   <a
                     href="#services"
                     onClick={() => handleNavClick('#services')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Services
                   </a>
@@ -2261,7 +1742,7 @@ export default function App() {
                   <a
                     href="#technologies"
                     onClick={() => handleNavClick('#technologies')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Technologies
                   </a>
@@ -2270,7 +1751,7 @@ export default function App() {
                   <a
                     href="#contact"
                     onClick={() => handleNavClick('#contact')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Contact
                   </a>
@@ -2282,12 +1763,12 @@ export default function App() {
               <h4 className="text-sm font-bold uppercase tracking-wider text-white mb-4">
                 Services
               </h4>
-              <ul className="space-y-2.5 text-sm text-[#B8C7DA]">
+              <ul className="space-y-2.5 text-sm text-[#CBD7D8]">
                 <li>
                   <a
                     href="#services"
                     onClick={() => handleNavClick('#services')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Software Development
                   </a>
@@ -2296,7 +1777,7 @@ export default function App() {
                   <a
                     href="#services"
                     onClick={() => handleNavClick('#services')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     QR Applications
                   </a>
@@ -2305,7 +1786,7 @@ export default function App() {
                   <a
                     href="#services"
                     onClick={() => handleNavClick('#services')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Mobile Applications
                   </a>
@@ -2314,7 +1795,7 @@ export default function App() {
                   <a
                     href="#services"
                     onClick={() => handleNavClick('#services')}
-                    className="hover:text-[#00D4FF] transition-colors"
+                    className="hover:text-[#74E5D9] transition-colors"
                   >
                     Cloud Solutions
                   </a>
@@ -2326,57 +1807,22 @@ export default function App() {
               <h4 className="text-sm font-bold uppercase tracking-wider text-white mb-4">
                 Contact
               </h4>
-              <ul className="space-y-2.5 text-sm text-[#B8C7DA]">
+              <ul className="space-y-2.5 text-sm text-[#CBD7D8]">
                 <li>
                   <a
-                    href={`tel:${COMPANY_INFO.phoneRaw}`}
-                    className="inline-flex items-center gap-2 hover:text-[#00D4FF] transition-colors"
+                    href={`mailto:${COMPANY_INFO.inquiryEmail}`}
+                    className="inline-flex items-center gap-2 hover:text-[#74E5D9] transition-colors break-all"
                   >
-                    <Phone className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                    <span>{COMPANY_INFO.phoneDisplay}</span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={`mailto:${COMPANY_INFO.email}`}
-                    className="inline-flex items-center gap-2 hover:text-[#00D4FF] transition-colors break-all"
-                  >
-                    <Mail className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                    <span>{COMPANY_INFO.email}</span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={COMPANY_INFO.linkedin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 hover:text-[#00D4FF] transition-colors break-all"
-                  >
-                    <Linkedin className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                    <span>linkedin.com/in/dharmarouthu009</span>
-                  </a>
-                </li>
-                <li className="inline-flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                  <span>{COMPANY_INFO.location}</span>
-                </li>
-                <li>
-                  <a
-                    href={`https://wa.me/${COMPANY_INFO.whatsappNumber}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-emerald-400 font-semibold hover:text-emerald-300"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>WhatsApp Chat</span>
+                    <Mail className="w-4 h-4 text-[#74E5D9] shrink-0" />
+                    <span>{COMPANY_INFO.inquiryEmail}</span>
                   </a>
                 </li>
               </ul>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#7F95B2]">
-            <span>Copyright &copy; 2026 DN TECH SOLUTIONS. All Rights Reserved.</span>
+          <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#A5BBBD]">
+            <span>Copyright &copy; 2026 DN TECH SOLUTION. All Rights Reserved.</span>
             <span>{COMPANY_INFO.tagline}</span>
           </div>
         </div>
@@ -2391,7 +1837,7 @@ export default function App() {
           onClick={() => setSelectedService(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-[#06162E] border border-[#00D4FF]/45 p-6 sm:p-8 shadow-2xl"
+            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-[#06162E] border border-[#74E5D9]/45 p-6 sm:p-8 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -2399,7 +1845,7 @@ export default function App() {
           >
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#006BFF]/25 text-[#00D4FF] mb-2">
+                <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#2F9489]/25 text-[#74E5D9] mb-2">
                   Service Category {selectedService.code}
                 </span>
                 <h3 id="modal-service-title" className="text-2xl font-extrabold text-white">
@@ -2410,13 +1856,13 @@ export default function App() {
                 type="button"
                 aria-label="Close service modal"
                 onClick={() => setSelectedService(null)}
-                className="p-2 rounded-xl border border-[#00D4FF]/25 text-[#B8C7DA] hover:text-white hover:border-[#00D4FF]"
+                className="p-2 rounded-xl border border-[#74E5D9]/25 text-[#CBD7D8] hover:text-white hover:border-[#74E5D9]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-sm sm:text-base text-[#B8C7DA] leading-relaxed mb-6">
+            <p className="text-sm sm:text-base text-[#CBD7D8] leading-relaxed mb-6">
               {selectedService.overview}
             </p>
 
@@ -2424,9 +1870,9 @@ export default function App() {
               {selectedService.items.map((cap) => (
                 <span
                   key={cap}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#006BFF]/15 border border-[#00D4FF]/25 text-xs sm:text-sm font-medium text-white"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#2F9489]/15 border border-[#74E5D9]/25 text-xs sm:text-sm font-medium text-white"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#74E5D9] shrink-0" />
                   {cap}
                 </span>
               ))}
@@ -2447,7 +1893,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSelectedService(null)}
-                className="px-5 py-3 rounded-xl text-sm font-semibold text-white bg-[#020B1C] border border-[#00D4FF]/30 hover:border-[#00D4FF]"
+                className="px-5 py-3 rounded-xl text-sm font-semibold text-white bg-[#10181C] border border-[#74E5D9]/30 hover:border-[#74E5D9]"
               >
                 Close
               </button>

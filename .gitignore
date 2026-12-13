@@ -4,3 +4,7 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local mail credentials
+.env.local
+.env.*.local
