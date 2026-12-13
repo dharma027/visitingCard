@@ -64,6 +64,10 @@ jobs:
             url=${urls[$index]}
             revision=$(curl -fsS --retry 3 "$url/release.txt?run=$GITHUB_RUN_ID")
             test "$revision" = "$GITHUB_SHA"
-            curl -fsS --retry 3 "$url/?run=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/site-$index.html"
+            effective_url=$(curl -fsSL --retry 3 --max-redirs 3 --write-out "%{url_effective}" \
+              "$url/?run=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/site-$index.html")
+            if [[ "$index" == 0 ]]; then
+              test "$effective_url" = "https://dntechsolution.com/?run=$GITHUB_RUN_ID"
+            fi
             cmp "$RUNNER_TEMP/site-0.html" "$RUNNER_TEMP/site-$index.html"
           done
