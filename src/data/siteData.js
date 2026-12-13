@@ -3,27 +3,23 @@ export const COMPANY_INFO = {
   brandMeaning: 'DAY & NIGHT',
   brandStatement: 'Innovating Ideas. Building Technology. Enabling Growth.',
   website: 'https://dntechsolution.com/',
-  ownerEmail: 'dharmarouthu@dntechsolution.com',
   tagline: 'IDEAS | TECHNOLOGY | GROWTH',
-  founder: 'Dharma Routhu',
-  designation: 'Founder & CEO | Java Full-Stack Developer',
   inquiryEmail: 'info@dntechsolution.com',
   supportEmail: 'support@dntechsolution.com',
 }
 
 export const businessContacts = [
   { label: 'General Enquiries', email: COMPANY_INFO.inquiryEmail },
-  { label: 'Owner', email: COMPANY_INFO.ownerEmail },
   { label: 'Customer Support', email: COMPANY_INFO.supportEmail },
 ]
 
 export const buildVCardString = () => [
   'BEGIN:VCARD',
   'VERSION:3.0',
-  'N:Routhu;Dharma;;;',
-  `FN:${COMPANY_INFO.founder}`,
+  `N:${COMPANY_INFO.name};;;;`,
+  `FN:${COMPANY_INFO.name}`,
   `ORG:${COMPANY_INFO.name}`,
-  `TITLE:${COMPANY_INFO.designation}`,
+  `URL:${COMPANY_INFO.website}`,
   `EMAIL;TYPE=INTERNET,WORK:${COMPANY_INFO.inquiryEmail}`,
   'END:VCARD',
   '',

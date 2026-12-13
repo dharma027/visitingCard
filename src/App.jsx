@@ -42,8 +42,6 @@ import {
   Target,
   Clock,
   Mail,
-  User,
-  Briefcase,
   Download,
   FlipHorizontal,
   Send,
@@ -64,7 +62,7 @@ const ScannableQRCode = ({ value, size = 152 }) => {
       viewBox={`0 0 ${totalDim} ${totalDim}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="Scannable vCard QR Code for Dharma Routhu - DN TECH SOLUTION"
+      aria-label="Scannable vCard QR code for DN TECH SOLUTION"
       style={{ display: 'block', width: `${size}px`, height: `${size}px` }}
     >
       <rect width={totalDim} height={totalDim} fill="#FFFFFF" />
@@ -602,7 +600,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'Dharma_Routhu_DN_Tech_Solution.vcf');
+    link.setAttribute('download', 'DN_Tech_Solution.vcf');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -770,8 +768,6 @@ export default function App() {
               </div>
             </section>
 
-            <DayNightStory />
-
             <section className="enterprise-feature-section" aria-labelledby="enterprise-feature-title">
               <div className="enterprise-shell">
                 <h2 id="enterprise-feature-title">What we build</h2>
@@ -844,23 +840,6 @@ export default function App() {
                 </p>
 
                 <p className="brand-statement">{COMPANY_INFO.brandStatement}</p>
-
-                {/* Founder Card Strip */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-[#1B292F]/80 border border-[#74E5D9]/25 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#2F9489]/30 to-[#74E5D9]/20 border border-[#74E5D9]/35 flex items-center justify-center text-[#74E5D9]">
-                      <UserCheck className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-white text-base">
-                        {COMPANY_INFO.founder}
-                      </div>
-                      <div className="text-xs sm:text-sm font-medium text-[#74E5D9]">
-                        {COMPANY_INFO.designation}
-                      </div>
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* 4 Pillars Grid */}
@@ -902,7 +881,7 @@ export default function App() {
                 </h2>
                 <p className="text-sm sm:text-base text-[#CBD7D8]">
                   Scan the QR code with your phone camera, then tap Save Contact
-                  to add Dharma Routhu’s name, role, company, and business email.
+                  to add DN TECH SOLUTION and its business contact details.
                 </p>
               </div>
 
@@ -964,14 +943,6 @@ export default function App() {
                       <div className="sm:col-span-7">
                         <BrandLogo showTagline={true} />
 
-                        <div className="mt-6 pl-3.5 border-l-[3px] border-[#74E5D9]">
-                          <h3 className="text-2xl font-extrabold text-white">
-                            {COMPANY_INFO.founder}
-                          </h3>
-                          <p className="text-sm font-semibold text-[#74E5D9] mt-0.5">
-                            {COMPANY_INFO.designation}
-                          </p>
-                        </div>
 
                         <div className="mt-5 space-y-2.5 text-sm">
                           <a
@@ -1435,6 +1406,8 @@ export default function App() {
             </div>
           </section>
         )}
+        {showHomePage && <DayNightStory />}
+
         {showContactPage && (
           <section
             id="contact"
@@ -1468,17 +1441,6 @@ export default function App() {
                   </p>
 
                   <div className="space-y-3 mb-6">
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
-                        <User className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#A5BBBD]">Name</div>
-                        <div className="text-sm font-semibold text-white">
-                          {COMPANY_INFO.founder}
-                        </div>
-                      </div>
-                    </div>
 
                     <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
                       <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
@@ -1492,17 +1454,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#10181C]/70 border border-[#74E5D9]/15">
-                      <div className="w-10 h-10 rounded-xl bg-[#2F9489]/20 text-[#74E5D9] flex items-center justify-center shrink-0">
-                        <Briefcase className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#A5BBBD]">Designation</div>
-                        <div className="text-sm font-semibold text-white">
-                          {COMPANY_INFO.designation}
-                        </div>
-                      </div>
-                    </div>
 
                     <a className="enterprise-contact-website" href={COMPANY_INFO.website}>{COMPANY_INFO.website}</a>
                     {businessContacts.map(({ label, email }) => (
@@ -1532,11 +1483,10 @@ export default function App() {
                     </div>
                     <div>
                       <div className="text-sm font-bold text-white mb-1">
-                        Scan for Professional vCard
+                        Save company contact
                       </div>
                       <p className="text-xs text-[#CBD7D8] leading-relaxed mb-2.5">
-                        Scan with your camera to save <strong>{COMPANY_INFO.founder}</strong>{' '}
-                        ({COMPANY_INFO.name}) with his role and the company email.
+                        Scan to save the DN TECH SOLUTION business contact.
                       </p>
                       <button
                         type="button"
