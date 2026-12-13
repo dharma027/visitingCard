@@ -36,24 +36,6 @@
   height: auto;
 }
 
-.enterprise-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: .7rem;
-  color: #f7f4ed;
-  white-space: nowrap;
-  font-weight: 800;
-  font-size: clamp(.94rem, 2vw, 1.35rem);
-  letter-spacing: -.035em;
-}
-
-.enterprise-wordmark::before {
-  content: '';
-  width: .24rem;
-  height: 1.1em;
-  background: var(--mint);
-}
-
 .enterprise-hero {
   position: relative;
   isolation: isolate;

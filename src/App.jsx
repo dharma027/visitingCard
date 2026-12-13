@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import QRCode from 'qrcode';
 import heroArtwork from './enterprise-hero.webp';
 import './enterprise.css';
@@ -496,6 +496,7 @@ const WHY_CHOOSE_ITEMS = [
 // 3. CUSTOM DN TECH SOLUTION VECTOR LOGO (MATCHING VISITING CARD SWOOSH MONOGRAM)
 // ============================================================================
 const BrandLogo = ({ showTagline = true, size = 'md' }) => {
+  const logoId = useId();
   const iconHeight = size === 'lg' ? 54 : 42;
   const iconWidth = Math.round(iconHeight * 1.25);
 
@@ -510,17 +511,17 @@ const BrandLogo = ({ showTagline = true, size = 'md' }) => {
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="dnWhiteMetal" x1="16" y1="14" x2="54" y2="72" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`${logoId}-dnWhiteMetal`} x1="16" y1="14" x2="54" y2="72" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFFFFF" />
             <stop offset="65%" stopColor="#E6F3FF" />
             <stop offset="100%" stopColor="#94C5FF" />
           </linearGradient>
-          <linearGradient id="dnElectricBlue" x1="52" y1="18" x2="96" y2="74" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`${logoId}-dnElectricBlue`} x1="52" y1="18" x2="96" y2="74" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#00E1FF" />
             <stop offset="50%" stopColor="#007BFF" />
             <stop offset="100%" stopColor="#0044CC" />
           </linearGradient>
-          <linearGradient id="dnSwoosh" x1="6" y1="68" x2="98" y2="12" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`${logoId}-dnSwoosh`} x1="6" y1="68" x2="98" y2="12" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#2F9489" />
             <stop offset="48%" stopColor="#74E5D9" />
             <stop offset="100%" stopColor="#FFFFFF" />
@@ -530,27 +531,27 @@ const BrandLogo = ({ showTagline = true, size = 'md' }) => {
         {/* Orbital Swoosh Arc */}
         <path
           d="M12 63C4 48 16 28 45 16C71 5 94 7 96 20C97 27 89 35 78 41C85 33 88 26 85 21C81 14 61 14 39 23C19 32 10 47 16 58C20 65 33 67 51 64C32 71 17 70 12 63Z"
-          fill="url(#dnSwoosh)"
+          fill={`url(#${logoId}-dnSwoosh)`}
         />
 
         {/* Stylized 'D' */}
         <path
           d="M22 22H42C55 22 63 30 63 44C63 58 55 66 42 66H22L28 56H41C48.5 56 52.5 51.5 52.5 44C52.5 36.5 48.5 32 41 32H27L22 22Z"
-          fill="url(#dnWhiteMetal)"
+          fill={`url(#${logoId}-dnWhiteMetal)`}
         />
-        <path d="M25 36H35L30 66H20L25 36Z" fill="url(#dnWhiteMetal)" />
+        <path d="M25 36H35L30 66H20L25 36Z" fill={`url(#${logoId}-dnWhiteMetal)`} />
 
         {/* Stylized 'N' */}
         <path
           d="M64 66V24L74 33L88 52V24H98V66L88 57L74 38V66H64Z"
-          fill="url(#dnElectricBlue)"
+          fill={`url(#${logoId}-dnElectricBlue)`}
         />
       </svg>
 
       <div className="flex flex-col">
         <span
           className={`font-extrabold tracking-wider text-white leading-none ${
-            size === 'lg' ? 'text-2xl' : 'text-lg'
+            size === 'lg' ? 'text-2xl' : 'text-sm sm:text-lg'
           }`}
           style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
         >
@@ -688,7 +689,7 @@ export default function App() {
             onClick={() => handleNavClick('#home')}
             aria-label="DN TECH SOLUTION Home"
           >
-            <span className="enterprise-wordmark">{COMPANY_INFO.name}</span>
+            <BrandLogo showTagline={true} />
           </a>
 
           {/* Desktop Links */}
