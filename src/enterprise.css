@@ -325,3 +325,27 @@
 @media (max-width: 680px) {
   .integration-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.day-night-story .brand-eyebrow {
+  color: #74e5d9;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .18em;
+}
+
+.day-night-story { padding-block: clamp(3rem, 7vw, 6rem); }
+.day-night-story header { margin-bottom: 1.5rem; }
+.day-night-story h2 { margin-block: .35rem; font-size: clamp(1.85rem, 4vw, 3.1rem); font-weight: 800; }
+.day-night-story header > p:last-child, .day-night-copy p { color: #cbd7d8; }
+.day-night-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.day-night-grid article { overflow: hidden; border: 1px solid #74e5d94d; border-radius: 1.25rem; background: #0b192a; }
+.day-night-art { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #122843; }
+.day-night-art img { position: absolute; width: var(--image-width); max-width: none; height: auto; left: var(--image-left); top: var(--image-top); }
+.day-night-day { --image-width: 116%; --image-left: -8.6%; --image-top: -24%; }
+.day-night-night { --image-width: 261.3%; --image-left: -161.3%; --image-top: -37%; }
+.day-night-copy { padding: clamp(1rem, 3vw, 1.6rem); }
+.day-night-copy h3 { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; font-size: 1.3rem; font-weight: 800; margin-bottom: .4rem; }
+.day-night-copy h3 svg { align-self: center; color: #a5e9ff; }
+.day-night-grid article:first-child h3 svg { color: #ffd478; }
+.day-night-copy h3 span { color: #74e5d9; font-size: .82rem; font-weight: 600; }
+@media (max-width: 639px) { .day-night-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,3 +1,4 @@
+import DayNightStory from './components/DayNightStory';
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import QRCode from 'qrcode';
 import heroArtwork from './enterprise-hero.webp';
@@ -546,6 +547,12 @@ const BrandLogo = ({ showTagline = true, size = 'md' }) => {
           d="M64 66V24L74 33L88 52V24H98V66L88 57L74 38V66H64Z"
           fill={`url(#${logoId}-dnElectricBlue)`}
         />
+        <g fill="#FFD478">
+          <circle cx="41" cy="44" r="3.6" />
+          <path d="M41 36.5v2m0 11v2m-7.5-7.5h2m11 0h2m-13-5.5 1.5 1.5m8 8 1.5 1.5m0-11-1.5 1.5m-8 8-1.5 1.5" stroke="#FFD478" strokeWidth="1.25" strokeLinecap="round" />
+        </g>
+        <path d="M84 24.5a5.8 5.8 0 1 0 2.5 9.9A5.3 5.3 0 0 1 84 24.5Z" fill="#DCF5FF" />
+        <path d="M86.5 25.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z" fill="#DCF5FF" />
       </svg>
 
       <div className="flex flex-col">
@@ -791,6 +798,8 @@ export default function App() {
                 </div>
               </div>
             </section>
+
+            <DayNightStory />
 
             <section className="enterprise-feature-section" aria-labelledby="enterprise-feature-title">
               <div className="enterprise-shell">
