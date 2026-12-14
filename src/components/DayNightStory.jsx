@@ -10,6 +10,25 @@ export default function DayNightStory() {
         <h2 id="day-night-heading">Day &amp; Night Tech Solution</h2>
         <p>From everyday problems to practical digital solutions.</p>
       </header>
+      <div className="day-night-reveal">
+        <video
+          className="day-night-reveal-player"
+          aria-label="DN Tech Solution logo reveal"
+          controls
+          playsInline
+          preload="none"
+          poster="/dn-logo-reveal.webp"
+          width="960"
+          height="540"
+        >
+          <source src="/dn-logo-reveal.mp4" type="video/mp4" />
+        </video>
+        <div className="day-night-reveal-copy">
+          <p className="brand-eyebrow">THE DN LOGO</p>
+          <h3>Day &amp; Night in motion</h3>
+          <p>The sun lights up D for Day. The crescent and star mark N for Night.</p>
+        </div>
+      </div>
       <div className="day-night-grid">
         <article>
           <div className="day-night-art day-night-day">

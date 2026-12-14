@@ -432,3 +432,32 @@
 .day-night-grid article:first-child h3 svg { color: #ffd478; }
 .day-night-copy h3 span { color: #74e5d9; font-size: .82rem; font-weight: 600; }
 @media (max-width: 639px) { .day-night-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.day-night-reveal {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  margin-bottom: 1.25rem;
+  border: 1px solid #74e5d94d;
+  border-radius: 1.25rem;
+  background: #0b192a;
+}
+
+.day-night-reveal-player {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #061326;
+}
+
+.day-night-reveal-copy { padding: clamp(1rem, 4vw, 2.5rem); }
+.day-night-reveal-copy h3 { margin-block: .45rem; font-size: clamp(1.35rem, 3vw, 2.2rem); font-weight: 800; }
+.day-night-reveal-copy p:last-child { color: #cbd7d8; }
+.day-night-grid article:first-child { border-top-color: #ffd47899; }
+.day-night-grid article:last-child { border-top-color: #74e5d999; }
+
+@media (max-width: 767px) {
+  .day-night-reveal { grid-template-columns: minmax(0, 1fr); }
+}
