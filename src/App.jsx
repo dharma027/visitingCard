@@ -378,10 +378,30 @@ const SPECIALIZED_SOLUTIONS = [
 ];
 
 const TECHNOLOGY_CATEGORIES = [
-  { category: 'Backend', icon: Server, items: ['Java', 'Spring Boot', 'Spring MVC', 'Hibernate'] },
-  { category: 'Frontend', icon: Layout, items: ['HTML', 'CSS', 'JavaScript', 'React'] },
-  { category: 'Database', icon: Database, items: ['MySQL', 'MariaDB'] },
-  { category: 'Cloud & Deployment', icon: Cloud, items: ['AWS EC2', 'AWS S3', 'Linux', 'Git', 'CI/CD'] },
+  {
+    category: 'Frontend Engineering',
+    icon: Layout,
+    description: 'Responsive web and mobile interfaces with reusable components, accessibility, and performance in mind.',
+    items: ['React', 'Next.js', 'Angular', 'Vue.js', 'Flutter', 'React Native'],
+  },
+  {
+    category: 'Backend & APIs',
+    icon: Server,
+    description: 'APIs and backend services with validation, authentication, and integrations suited to the project.',
+    items: ['Java / Spring Boot', 'Node.js / Express', 'Python / FastAPI', 'C# / ASP.NET Core', 'PHP / Laravel', 'Go'],
+  },
+  {
+    category: 'Databases & Data Design',
+    icon: Database,
+    description: 'Relational databases, document storage, and caching, selected for data integrity, query performance, and recovery needs.',
+    items: ['Microsoft SQL Server', 'PostgreSQL', 'MySQL', 'MariaDB', 'MongoDB (NoSQL)', 'Redis (Caching)'],
+  },
+  {
+    category: 'Cloud & Deployment',
+    icon: Cloud,
+    description: 'Cloud virtual servers and container deployments with automated builds, release checks, and rollback planning.',
+    items: ['AWS EC2', 'Microsoft Azure VMs', 'Google Compute Engine', 'Linux / Nginx', 'Docker', 'GitHub Actions / CI/CD'],
+  },
 ];
 
 const PROCESS_STEPS = [
@@ -1268,12 +1288,11 @@ export default function App() {
                   </span>
                 </h2>
                 <p className="text-sm sm:text-base text-[#CBD7D8]">
-                  Battle-tested enterprise frameworks, modern frontend libraries,
-                  relational databases, and cloud automation tools.
+                  Technology options for web, mobile, APIs, data, and cloud hosting. The stack is selected around each project’s requirements.
                 </p>
               </div>
 
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid md:grid-cols-2 gap-6">
                 {TECHNOLOGY_CATEGORIES.map((group) => {
                   const IconComp = group.icon;
                   return (
@@ -1284,6 +1303,8 @@ export default function App() {
                         </div>
                         <h3 className="text-lg font-bold text-white">{group.category}</h3>
                       </div>
+
+                      <p className="mb-4 text-sm leading-relaxed text-[#CBD7D8]">{group.description}</p>
 
                       <div className="flex flex-wrap gap-2.5">
                         {group.items.map((tech) => (
